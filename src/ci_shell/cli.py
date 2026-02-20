@@ -8,16 +8,26 @@ from pathlib import Path
 from typing import Optional
 
 from . import __version__
+from .agentcore import AgentCoreClient
 from .client import AWSClient
 from .config import ConfigManager, get_config_dir
 from .executor import Executor
 from .session import SessionManager
 
 
-def _get_session_manager(ctx: click.Context) -> SessionManager:
-    """Create a SessionManager from the current Click context."""
+def _get_session_manager(ctx: click.Context, agentcore_client=None) -> SessionManager:
+    """Create a SessionManager from the current Click context.
+
+    Args:
+        ctx: Click context with config in obj["config"].
+        agentcore_client: Optional AgentCoreClient for remote session management.
+    """
     cfg: ConfigManager = ctx.obj["config"]
-    return SessionManager(config_dir=get_config_dir(), region=cfg.region)
+    return SessionManager(
+        config_dir=get_config_dir(),
+        region=cfg.region,
+        agentcore_client=agentcore_client,
+    )
 
 
 def _format_relative_time(iso_str: str) -> str:
@@ -122,32 +132,31 @@ def exec_command(ctx: click.Context, command: str, force_new: bool) -> None:
         sys.exit(1)
 
     try:
-        # Get or create session via SessionManager
-        mgr = _get_session_manager(ctx)
+        # Create AgentCore client and session manager
+        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        mgr = _get_session_manager(ctx, agentcore_client=agentcore)
         session, created = mgr.get_or_create(force_new=force_new)
         if created:
             click.echo(f"Creating session {session.name}...", err=True)
         else:
             click.echo(f"Resuming session {session.name}...", err=True)
 
-        client = AWSClient(region=cfg.region, profile=cfg.profile)
-        executor = Executor(client=client)
-        result = executor.invoke(input_text=command, session_id=session.session_id)
+        result = agentcore.execute_command(
+            session_id=session.session_id, command=command
+        )
     except RuntimeError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(2)
 
     # Display results
-    if result.output:
-        click.echo(result.output)
-    if result.error:
-        click.echo(f"Error: {result.error}", err=True)
-    if result.timed_out:
-        click.echo("Warning: Execution timed out", err=True)
-    if result.agent_text and not result.output:
-        click.echo(result.agent_text)
-    if result.files:
-        click.echo(f"\n[{len(result.files)} file(s) generated]", err=True)
+    if result.stdout:
+        click.echo(result.stdout)
+    if result.stderr:
+        click.echo(
+            click.style(f"[stderr] {result.stderr}", fg="red"), err=True
+        )
+    if result.content_text and not result.stdout:
+        click.echo(result.content_text)
 
     sys.exit(0 if not result.is_error else 1)
 

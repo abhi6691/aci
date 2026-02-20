@@ -87,6 +87,10 @@ class SessionManager:
     Sessions are stored in a JSON file at config_dir/sessions.json.
     All writes use atomic tempfile + os.replace to prevent corruption.
     Expired sessions are automatically cleaned on every load.
+
+    When an agentcore_client is provided, session create/kill operations
+    also call the remote bedrock-agentcore API. When None (for testing),
+    only local state is managed with UUID4 session IDs.
     """
 
     DEFAULT_TTL_SECONDS = 3600  # 1 hour
@@ -96,10 +100,12 @@ class SessionManager:
         config_dir: Path,
         region: str,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
+        agentcore_client=None,
     ) -> None:
         self.sessions_file = config_dir / "sessions.json"
         self.region = region
         self.ttl_seconds = ttl_seconds
+        self.agentcore_client = agentcore_client
         self._sessions: list[SessionRecord] = []
         self._load()
 
@@ -149,7 +155,11 @@ class SessionManager:
             self._save()
 
     def create(self, name: Optional[str] = None) -> SessionRecord:
-        """Create a new session with a friendly name and UUID.
+        """Create a new session with a friendly name.
+
+        When an agentcore_client is set, calls start_code_interpreter_session
+        to get a server-generated session ID. Otherwise falls back to UUID4
+        for backward compatibility (tests).
 
         Args:
             name: Custom session name. Auto-generated if None.
@@ -159,6 +169,7 @@ class SessionManager:
 
         Raises:
             ValueError: If a session with the given name already exists.
+            RuntimeError: If the remote API call fails.
         """
         existing_names = {s.name for s in self._sessions}
 
@@ -168,9 +179,18 @@ class SessionManager:
         session_name = name or generate_name(existing_names)
         now = datetime.now(timezone.utc)
 
+        # Get session ID from API or generate locally
+        if self.agentcore_client is not None:
+            session_id = self.agentcore_client.start_session(
+                name=session_name,
+                timeout_seconds=self.ttl_seconds,
+            )
+        else:
+            session_id = str(uuid.uuid4())
+
         session = SessionRecord(
             name=session_name,
-            session_id=str(uuid.uuid4()),
+            session_id=session_id,
             region=self.region,
             created_at=now.isoformat(),
             expires_at=(now + timedelta(seconds=self.ttl_seconds)).isoformat(),
@@ -227,6 +247,10 @@ class SessionManager:
     def kill(self, name: Optional[str] = None) -> Optional[SessionRecord]:
         """Kill a session by name, or the most recent active session.
 
+        When an agentcore_client is set, calls stop_code_interpreter_session
+        to terminate the remote session. Handles already-stopped or expired
+        sessions gracefully (logs warning, proceeds with local cleanup).
+
         Args:
             name: Session name to kill. If None, kills the most recent.
 
@@ -240,6 +264,16 @@ class SessionManager:
 
         if session is None:
             return None
+
+        # Stop remote session if client is available
+        if self.agentcore_client is not None:
+            try:
+                self.agentcore_client.stop_session(session_id=session.session_id)
+            except (RuntimeError, Exception) as e:
+                print(
+                    f"Warning: Could not stop remote session: {e}",
+                    file=sys.stderr,
+                )
 
         session.status = "killed"
         self._save()

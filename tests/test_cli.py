@@ -64,40 +64,40 @@ class TestExecSubcommand:
         assert "CI_SHELL_CI_ID" in result.output
         assert "config.json" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
-    def test_exec_with_ci_id_calls_executor(self, mock_executor_cls, mock_client_cls, runner, tmp_path):
-        """exec with ci-id creates AWSClient and Executor and invokes."""
+    @patch("ci_shell.cli.AgentCoreClient")
+    def test_exec_with_ci_id_calls_agentcore(self, mock_agentcore_cls, runner, tmp_path):
+        """exec with ci-id creates AgentCoreClient and executes command."""
         config_file = tmp_path / "config.json"
 
-        # Mock the executor result
-        mock_result = MagicMock()
-        mock_result.output = "hello world"
-        mock_result.error = None
-        mock_result.timed_out = False
-        mock_result.agent_text = ""
-        mock_result.files = []
-        mock_result.is_error = False
+        # Mock the command result
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(
+            stdout="hello world",
+            stderr="",
+            exit_code=0,
+            is_error=False,
+        )
+
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "test-session-id-123"
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
-            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "print('hello world')"],
+            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "echo hello world"],
         )
         assert result.exit_code == 0
         assert "hello world" in result.output
-        mock_client_cls.assert_called_once()
-        mock_executor_cls.assert_called_once()
-        mock_executor.invoke.assert_called_once()
+        mock_agentcore_cls.assert_called_once()
+        mock_client.execute_command.assert_called_once()
 
-    @patch("ci_shell.cli.AWSClient")
-    def test_exec_runtime_error_exits_2(self, mock_client_cls, runner, tmp_path):
+    @patch("ci_shell.cli.AgentCoreClient")
+    def test_exec_runtime_error_exits_2(self, mock_agentcore_cls, runner, tmp_path):
         """exec with RuntimeError from client exits with code 2."""
         config_file = tmp_path / "config.json"
-        mock_client_cls.side_effect = RuntimeError("AWS credentials not found")
+        mock_agentcore_cls.side_effect = RuntimeError("AWS credentials not found")
 
         result = runner.invoke(
             main,
@@ -106,23 +106,23 @@ class TestExecSubcommand:
         # Click CliRunner catches SystemExit, so check output
         assert "AWS credentials not found" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
-    def test_exec_shows_error_output(self, mock_executor_cls, mock_client_cls, runner, tmp_path):
-        """exec shows error from execution result."""
+    @patch("ci_shell.cli.AgentCoreClient")
+    def test_exec_shows_stderr_output(self, mock_agentcore_cls, runner, tmp_path):
+        """exec shows stderr from execution result."""
         config_file = tmp_path / "config.json"
 
-        mock_result = MagicMock()
-        mock_result.output = ""
-        mock_result.error = "NameError: name 'foo' is not defined"
-        mock_result.timed_out = False
-        mock_result.agent_text = ""
-        mock_result.files = []
-        mock_result.is_error = True
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(
+            stdout="",
+            stderr="NameError: name 'foo' is not defined",
+            is_error=True,
+        )
+
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "test-session-id-123"
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
@@ -130,77 +130,55 @@ class TestExecSubcommand:
         )
         assert "NameError" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
-    def test_exec_shows_timeout_warning(self, mock_executor_cls, mock_client_cls, runner, tmp_path):
-        """exec shows warning when execution timed out."""
+    @patch("ci_shell.cli.AgentCoreClient")
+    def test_exec_shows_content_text_fallback(self, mock_agentcore_cls, runner, tmp_path):
+        """exec shows content_text when stdout is empty."""
         config_file = tmp_path / "config.json"
 
-        mock_result = MagicMock()
-        mock_result.output = ""
-        mock_result.error = None
-        mock_result.timed_out = True
-        mock_result.agent_text = ""
-        mock_result.files = []
-        mock_result.is_error = True
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(
+            stdout="",
+            stderr="",
+            is_error=False,
+            content_text="42",
+        )
+
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "test-session-id-123"
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
-            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "import time; time.sleep(999)"],
+            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "print(42)"],
         )
-        assert "timed out" in result.output
+        assert "42" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
-    def test_exec_shows_file_count(self, mock_executor_cls, mock_client_cls, runner, tmp_path):
-        """exec shows file count when files are generated."""
+    @patch("ci_shell.cli.AgentCoreClient")
+    def test_exec_exit_code_nonzero(self, mock_agentcore_cls, runner, tmp_path):
+        """exec exits with 1 when is_error is True."""
         config_file = tmp_path / "config.json"
 
-        mock_result = MagicMock()
-        mock_result.output = "Plot generated"
-        mock_result.error = None
-        mock_result.timed_out = False
-        mock_result.agent_text = ""
-        mock_result.files = [{"name": "plot.png", "bytes": b"PNG"}]
-        mock_result.is_error = False
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(
+            stdout="",
+            stderr="command not found",
+            is_error=True,
+            exit_code=127,
+        )
+
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "test-session-id-123"
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
-            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "plot()"],
+            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "nosuchcmd"],
         )
-        assert "1 file(s) generated" in result.output
-
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
-    def test_exec_agent_text_fallback(self, mock_executor_cls, mock_client_cls, runner, tmp_path):
-        """exec shows agent text when no direct code output is available."""
-        config_file = tmp_path / "config.json"
-
-        mock_result = MagicMock()
-        mock_result.output = ""
-        mock_result.error = None
-        mock_result.timed_out = False
-        mock_result.agent_text = "I executed your code successfully."
-        mock_result.files = []
-        mock_result.is_error = False
-
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
-
-        result = runner.invoke(
-            main,
-            ["--ci-id", "test-ci", "--config", str(config_file), "exec", "x = 42"],
-        )
-        assert "I executed your code successfully." in result.output
+        assert result.exit_code == 1
 
 
 class TestInfoSubcommand:
@@ -407,90 +385,74 @@ class TestKillSubcommand:
 class TestExecAutoResume:
     """Tests for exec session auto-resume behavior."""
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
+    @patch("ci_shell.cli.AgentCoreClient")
     def test_exec_auto_creates_session(
-        self, mock_executor_cls, mock_client_cls, runner, isolated_config
+        self, mock_agentcore_cls, runner, isolated_config
     ):
         """exec creates a new session when none exist."""
-        mock_result = MagicMock()
-        mock_result.output = "hello"
-        mock_result.error = None
-        mock_result.timed_out = False
-        mock_result.agent_text = ""
-        mock_result.files = []
-        mock_result.is_error = False
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(stdout="hello", is_error=False)
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "test-session-id-123"
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
-            ["--ci-id", "test-ci", "--config", str(isolated_config), "exec", "print('hello')"],
+            ["--ci-id", "test-ci", "--config", str(isolated_config), "exec", "echo hello"],
         )
         assert result.exit_code == 0
         assert "Creating session" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
+    @patch("ci_shell.cli.AgentCoreClient")
     def test_exec_auto_resumes_session(
-        self, mock_executor_cls, mock_client_cls, runner, isolated_config
+        self, mock_agentcore_cls, runner, isolated_config
     ):
         """exec resumes existing session instead of creating new."""
-        # First, create a session via start
+        # First, create a session via start (no agentcore_client = UUID4 path)
         runner.invoke(
             main, ["--config", str(isolated_config), "start", "--name", "pre-existing"]
         )
 
-        mock_result = MagicMock()
-        mock_result.output = "world"
-        mock_result.error = None
-        mock_result.timed_out = False
-        mock_result.agent_text = ""
-        mock_result.files = []
-        mock_result.is_error = False
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(stdout="world", is_error=False)
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
-            ["--ci-id", "test-ci", "--config", str(isolated_config), "exec", "print('world')"],
+            ["--ci-id", "test-ci", "--config", str(isolated_config), "exec", "echo world"],
         )
         assert result.exit_code == 0
         assert "Resuming session pre-existing" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
-    @patch("ci_shell.cli.Executor")
+    @patch("ci_shell.cli.AgentCoreClient")
     def test_exec_new_flag(
-        self, mock_executor_cls, mock_client_cls, runner, isolated_config
+        self, mock_agentcore_cls, runner, isolated_config
     ):
         """exec --new forces creation of a new session."""
-        # First, create a session via start
+        # First, create a session via start (no agentcore_client = UUID4 path)
         runner.invoke(
             main, ["--config", str(isolated_config), "start", "--name", "old-session"]
         )
 
-        mock_result = MagicMock()
-        mock_result.output = "new"
-        mock_result.error = None
-        mock_result.timed_out = False
-        mock_result.agent_text = ""
-        mock_result.files = []
-        mock_result.is_error = False
+        from ci_shell.agentcore import CommandResult
 
-        mock_executor = MagicMock()
-        mock_executor.invoke.return_value = mock_result
-        mock_executor_cls.return_value = mock_executor
+        mock_result = CommandResult(stdout="new", is_error=False)
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "test-session-id-456"
+        mock_agentcore_cls.return_value = mock_client
 
         result = runner.invoke(
             main,
             [
                 "--ci-id", "test-ci",
                 "--config", str(isolated_config),
-                "exec", "--new", "print('new')",
+                "exec", "--new", "echo new",
             ],
         )
         assert result.exit_code == 0
