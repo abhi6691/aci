@@ -12,6 +12,7 @@ from .agentcore import AgentCoreClient
 from .client import AWSClient
 from .config import ConfigManager, get_config_dir
 from .executor import Executor
+from .file_transfer import FileTransferManager, TransferResult
 from .repl import InteractiveShell
 from .session import SessionManager
 
@@ -316,6 +317,200 @@ def sessions_list(ctx: click.Context) -> None:
     click.echo("  ".join("-" * w for w in widths))
     for row in rows:
         click.echo(fmt.format(*row))
+
+
+def _format_size(size_bytes: int) -> str:
+    """Format a file size in bytes as a human-readable string.
+
+    Examples: "500 B", "1.2 KB", "3.4 MB".
+    """
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    elif size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    else:
+        return f"{size_bytes / (1024 * 1024):.1f} MB"
+
+
+def _display_transfer_result(result: TransferResult) -> None:
+    """Display the result of a single file transfer."""
+    if result.success:
+        direction = "->" if not result.path.startswith("/") else "<-"
+        click.echo(
+            f"  {result.path} {direction} {result.remote_path} "
+            f"({_format_size(result.size)})"
+            + (" [binary]" if result.is_binary else ""),
+            err=True,
+        )
+    else:
+        click.echo(
+            click.style(f"  Error: {result.error}", fg="red"),
+            err=True,
+        )
+
+
+def _display_batch_summary(results: list[TransferResult]) -> None:
+    """Display summary of a batch file transfer (glob upload)."""
+    success = [r for r in results if r.success]
+    failed = [r for r in results if not r.success]
+
+    click.echo(f"\n{len(success)}/{len(results)} uploaded successfully.", err=True)
+    if failed:
+        click.echo(click.style("Failed:", fg="red"), err=True)
+        for r in failed:
+            click.echo(
+                click.style(f"  {r.path}: {r.error}", fg="red"),
+                err=True,
+            )
+
+
+@main.command()
+@click.argument("local_path")
+@click.argument("remote_path", required=False, default=None)
+@click.option("--force", is_flag=True, help="Overwrite without confirmation")
+@click.pass_context
+def upload(
+    ctx: click.Context,
+    local_path: str,
+    remote_path: Optional[str],
+    force: bool,
+) -> None:
+    """Upload a file to Code Interpreter environment.
+
+    LOCAL_PATH can be a file path or a glob pattern (e.g., *.py).
+    REMOTE_PATH defaults to the same filename in CI working directory.
+    """
+    cfg = ctx.obj["config"]
+
+    if not cfg.ci_id:
+        click.echo(
+            "Error: Code Interpreter ID not configured.\n"
+            "\n"
+            "Set via one of:\n"
+            "  --ci-id flag:           ci-shell --ci-id CI_ID upload ...\n"
+            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
+            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
+            err=True,
+        )
+        sys.exit(1)
+
+    try:
+        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        mgr = _get_session_manager(ctx, agentcore_client=agentcore)
+        session, created = mgr.get_or_create()
+        if created:
+            click.echo(f"Creating session {session.name}...", err=True)
+        else:
+            click.echo(f"Resuming session {session.name}...", err=True)
+
+        transfer = FileTransferManager(agentcore, session.session_id)
+
+        # Detect glob pattern
+        is_glob = any(c in local_path for c in "*?[")
+
+        if is_glob:
+            click.echo(f"Uploading files matching '{local_path}'...", err=True)
+            results = transfer.upload_glob(local_path, remote_path)
+            if not results:
+                click.echo(f"No files match pattern: {local_path}", err=True)
+                sys.exit(1)
+            with click.progressbar(
+                results, label="Uploading", show_eta=False, file=sys.stderr
+            ) as bar:
+                for _ in bar:
+                    pass  # Results already computed; progress shows completion
+            _display_batch_summary(results)
+            failed = [r for r in results if not r.success]
+            sys.exit(1 if failed else 0)
+        else:
+            local = Path(local_path).expanduser().resolve()
+            if not local.exists():
+                click.echo(
+                    click.style(f"Error: File not found: {local_path}", fg="red"),
+                    err=True,
+                )
+                sys.exit(1)
+
+            click.echo(
+                f"Uploading {local.name} ({_format_size(local.stat().st_size)})...",
+                err=True,
+            )
+            result = transfer.upload(local, remote_path)
+            _display_transfer_result(result)
+            sys.exit(0 if result.success else 1)
+
+    except (ValueError, FileNotFoundError) as e:
+        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+        sys.exit(1)
+    except RuntimeError as e:
+        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+        sys.exit(2)
+
+
+@main.command()
+@click.argument("remote_path")
+@click.argument("local_path", required=False, default=None)
+@click.option("--force", is_flag=True, help="Overwrite without confirmation")
+@click.pass_context
+def download(
+    ctx: click.Context,
+    remote_path: str,
+    local_path: Optional[str],
+    force: bool,
+) -> None:
+    """Download a file from Code Interpreter environment.
+
+    REMOTE_PATH is the file path in the CI environment.
+    LOCAL_PATH defaults to the current directory with the same filename.
+    """
+    cfg = ctx.obj["config"]
+
+    if not cfg.ci_id:
+        click.echo(
+            "Error: Code Interpreter ID not configured.\n"
+            "\n"
+            "Set via one of:\n"
+            "  --ci-id flag:           ci-shell --ci-id CI_ID download ...\n"
+            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
+            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
+            err=True,
+        )
+        sys.exit(1)
+
+    try:
+        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        mgr = _get_session_manager(ctx, agentcore_client=agentcore)
+        session, created = mgr.get_or_create()
+        if created:
+            click.echo(f"Creating session {session.name}...", err=True)
+        else:
+            click.echo(f"Resuming session {session.name}...", err=True)
+
+        transfer = FileTransferManager(agentcore, session.session_id)
+
+        # Determine local path
+        local_path_obj = Path(local_path) if local_path else None
+        if local_path_obj is None:
+            local_path_obj = Path.cwd() / Path(remote_path).name
+
+        # Check overwrite
+        if not force and local_path_obj.exists():
+            click.confirm(
+                f"{local_path_obj.name} already exists. Overwrite?",
+                abort=True,
+            )
+
+        click.echo(f"Downloading {remote_path}...", err=True)
+        result = transfer.download(remote_path, local_path_obj)
+        _display_transfer_result(result)
+        sys.exit(0 if result.success else 1)
+
+    except click.exceptions.Abort:
+        click.echo("Cancelled.", err=True)
+        sys.exit(1)
+    except RuntimeError as e:
+        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+        sys.exit(2)
 
 
 @main.command()
