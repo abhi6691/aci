@@ -14,17 +14,15 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 
 - ✓ Shareable — configurable for different users/teams, not hardcoded to one person — Phase 1
 - ✓ Discover and expose all available invoke API tools (executeCommand, readFile, and others) — Phase 1
+- ✓ Automatic session creation on a specified Code Interpreter (no manual setup) — Phase 2
+- ✓ Session suspend/resume — reconnect to an existing session within its 8-hour lifespan — Phase 2
+- ✓ Explicit session kill — close session permanently, no reuse — Phase 2
 
 ### Active
 
 - [ ] Interactive shell with command prompt, stdout/stderr output, and command history
-- [ ] Automatic session creation on a specified Code Interpreter (no manual setup)
-- [ ] Session suspend/resume — reconnect to an existing session within its 8-hour lifespan
-- [ ] Explicit session kill — close session permanently, no reuse
 - [ ] Push local files into Code Interpreter environment (like scp upload)
 - [ ] Pull files from Code Interpreter to local machine (like scp download)
-- [ ] Discover and expose all available invoke API tools (executeCommand, readFile, and others)
-- [ ] Shareable — configurable for different users/teams, not hardcoded to one person
 
 ### Out of Scope
 
@@ -62,6 +60,10 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 | Click group (not command) for CLI | Supports subcommands: exec, info, future start/resume/kill | Shipped — Phase 1 |
 | Lazy property pattern for AWS resources | Defer session/client creation until first use | Shipped — Phase 1 |
 | Exit codes: 0=success, 1=user error, 2=system error | Standard convention for automation | Shipped — Phase 1 |
+| Docker-style adjective-noun session names | Memorable, easy to type, avoids raw UUIDs | Shipped — Phase 2 |
+| Atomic file writes for session state | tempfile + os.replace prevents corruption | Shipped — Phase 2 |
+| exec auto-resumes most recent session | Zero ceremony for common case | Shipped — Phase 2 |
+| Session status messages to stderr | Avoids polluting piped stdout | Shipped — Phase 2 |
 
 ---
-*Last updated: 2026-02-20 after Phase 1*
+*Last updated: 2026-02-19 after Phase 2*
