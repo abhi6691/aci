@@ -12,7 +12,10 @@ from prompt_toolkit.formatted_text import FormattedText
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.styles import Style
 
+import shlex
+
 from .agentcore import AgentCoreClient, CommandResult
+from .file_transfer import FileTransferManager
 from .multiline import is_incomplete
 from .output import OutputFormatter
 
@@ -46,6 +49,7 @@ class InteractiveShell:
         self._last_exit_code = 0
         self._python_mode = False
         self._formatter = OutputFormatter(verbose=False)
+        self._transfer = FileTransferManager(client, session_id)
 
         # prompt_toolkit styling
         style = Style.from_dict({
@@ -175,6 +179,15 @@ class InteractiveShell:
             self._execute_code(stripped)
             return
 
+        # File transfer commands
+        if stripped.startswith("upload "):
+            self._handle_upload(stripped[7:])
+            return
+
+        if stripped.startswith("download "):
+            self._handle_download(stripped[9:])
+            return
+
         # Default: shell command
         self._execute_shell_command(stripped)
 
@@ -248,3 +261,163 @@ class InteractiveShell:
                 pass  # Best-effort cancellation
             self._formatter.display_cancelled()
             self._last_exit_code = 130  # Standard SIGINT exit code
+
+    def _handle_upload(self, args_str: str) -> None:
+        """Handle upload command in REPL.
+
+        Supports single file upload and glob patterns.
+        Usage: upload <local-path> [remote-path]
+
+        Args:
+            args_str: Arguments string after 'upload '.
+        """
+        try:
+            args = shlex.split(args_str)
+        except ValueError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = 1
+            return
+
+        if not args:
+            click.echo("Usage: upload <local-path> [remote-path]", err=True)
+            self._last_exit_code = 1
+            return
+
+        local_str = args[0]
+        remote_path = args[1] if len(args) > 1 else None
+
+        try:
+            # Handle glob patterns
+            is_glob = any(c in local_str for c in "*?[")
+            if is_glob:
+                results = self._transfer.upload_glob(local_str, remote_path)
+                if not results:
+                    click.echo(f"No files match pattern: {local_str}", err=True)
+                    self._last_exit_code = 1
+                    return
+
+                click.echo(f"Uploading {len(results)} file(s)...", err=True)
+                with click.progressbar(
+                    results, label="Uploading", show_eta=False, file=sys.stderr
+                ) as bar:
+                    for _ in bar:
+                        pass
+
+                success = [r for r in results if r.success]
+                failed = [r for r in results if not r.success]
+                click.echo(
+                    f"\n{len(success)}/{len(results)} uploaded successfully.",
+                    err=True,
+                )
+                if failed:
+                    for r in failed:
+                        click.echo(
+                            click.style(f"  Failed: {r.path}: {r.error}", fg="red"),
+                            err=True,
+                        )
+                self._last_exit_code = 1 if failed else 0
+            else:
+                local_path = Path(local_str).expanduser().resolve()
+                if not local_path.exists():
+                    click.echo(
+                        click.style(f"File not found: {local_str}", fg="red"),
+                        err=True,
+                    )
+                    self._last_exit_code = 1
+                    return
+                if not local_path.is_file():
+                    click.echo(
+                        click.style(f"Not a file: {local_str}", fg="red"),
+                        err=True,
+                    )
+                    self._last_exit_code = 1
+                    return
+
+                size = local_path.stat().st_size
+                click.echo(
+                    f"Uploading {local_path.name} ({self._format_size(size)})...",
+                    err=True,
+                )
+                result = self._transfer.upload(local_path, remote_path)
+                if result.success:
+                    click.echo(
+                        f"  {result.path} -> {result.remote_path} "
+                        f"({self._format_size(result.size)})"
+                        + (" [binary]" if result.is_binary else ""),
+                        err=True,
+                    )
+                else:
+                    click.echo(
+                        click.style(f"  Error: {result.error}", fg="red"),
+                        err=True,
+                    )
+                self._last_exit_code = 0 if result.success else 1
+
+        except (ValueError, FileNotFoundError) as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = 1
+
+    def _handle_download(self, args_str: str) -> None:
+        """Handle download command in REPL.
+
+        Usage: download <remote-path> [local-path]
+
+        Args:
+            args_str: Arguments string after 'download '.
+        """
+        try:
+            args = shlex.split(args_str)
+        except ValueError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = 1
+            return
+
+        if not args:
+            click.echo("Usage: download <remote-path> [local-path]", err=True)
+            self._last_exit_code = 1
+            return
+
+        remote_path = args[0]
+        local_path = Path(args[1]) if len(args) > 1 else None
+        if local_path is None:
+            local_path = Path.cwd() / Path(remote_path).name
+
+        try:
+            # Check overwrite
+            if local_path.exists():
+                if not click.confirm(
+                    f"{local_path.name} already exists. Overwrite?",
+                    default=False,
+                ):
+                    click.echo("Cancelled.", err=True)
+                    self._last_exit_code = 1
+                    return
+
+            click.echo(f"Downloading {remote_path}...", err=True)
+            result = self._transfer.download(remote_path, local_path)
+            if result.success:
+                click.echo(
+                    f"  {result.path} -> {result.remote_path} "
+                    f"({self._format_size(result.size)})",
+                    err=True,
+                )
+            else:
+                click.echo(
+                    click.style(f"  Error: {result.error}", fg="red"),
+                    err=True,
+                )
+            self._last_exit_code = 0 if result.success else 1
+
+        except RuntimeError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = 1
+
+    @staticmethod
+    def _format_size(size_bytes: int) -> str:
+        """Format a file size in bytes as a human-readable string."""
+        if size_bytes < 1024:
+            return f"{size_bytes} B"
+        elif size_bytes < 1024 * 1024:
+            return f"{size_bytes / 1024:.1f} KB"
+        else:
+            return f"{size_bytes / (1024 * 1024):.1f} MB"
