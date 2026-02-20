@@ -149,6 +149,42 @@ class AgentCoreClient:
             session_id, "executeCode", {"language": language, "code": code}
         )
 
+    def write_files(
+        self, session_id: str, files: list[dict]
+    ) -> CommandResult:
+        """Write files to the Code Interpreter environment.
+
+        Sends file content via the writeFiles tool. Each file is specified
+        as a dict with 'path' (remote destination) and 'text' (content).
+
+        Args:
+            session_id: Active session ID.
+            files: List of file dicts, each with keys:
+                - path (str): Remote file path (relative to CI working dir).
+                - text (str): File content as text string.
+
+        Returns:
+            CommandResult with content_text confirming write status.
+        """
+        return self._invoke(session_id, "writeFiles", {"content": files})
+
+    def read_files(
+        self, session_id: str, paths: list[str]
+    ) -> CommandResult:
+        """Read files from the Code Interpreter environment.
+
+        Retrieves file content via the readFiles tool. Content is returned
+        in the content_text field of CommandResult.
+
+        Args:
+            session_id: Active session ID.
+            paths: List of remote file paths to read.
+
+        Returns:
+            CommandResult with content_text containing file content.
+        """
+        return self._invoke(session_id, "readFiles", {"paths": paths})
+
     def start_async_command(self, session_id: str, command: str) -> str:
         """Start a long-running command asynchronously.
 
