@@ -166,6 +166,13 @@ Plans:
 
 **Research Flag:** MEDIUM — file access patterns in CI sandbox need experimentation
 
+**Plans:** 3 plans
+
+Plans:
+- [ ] 04-01-PLAN.md — FileTransferManager + AgentCoreClient file methods (core logic)
+- [ ] 04-02-PLAN.md — CLI upload/download subcommands + REPL command routing
+- [ ] 04-03-PLAN.md — Unit tests for FileTransferManager + CLI integration tests
+
 ---
 
 ### Phase 5: Polish, Error Handling & Distribution
