@@ -12,7 +12,8 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ Shareable — configurable for different users/teams, not hardcoded to one person — Phase 1
+- ✓ Discover and expose all available invoke API tools (executeCommand, readFile, and others) — Phase 1
 
 ### Active
 
@@ -33,11 +34,13 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 
 ## Context
 
-- AgentCore Code Interpreter is accessed via standard AWS Bedrock CLI (`create-code-interpreter-session`, `invoke-code-interpreter`)
+- AgentCore Code Interpreter is accessed via `bedrock-agent-runtime` boto3 client with `invoke_inline_agent` method
+- `AMAZON.CodeInterpreter` action group signature provisions Code Interpreter automatically — no separate CI ID needed for API calls
+- Code Interpreter runs Python 3.11.8 in a Docker container at `/opt/amazon/ci-repl-agent/var/files`
 - Code Interpreter sessions last 8 hours, after which they expire
 - The user has persistent Code Interpreter instances (same CI ID reused across sessions)
-- The invoke API has multiple tools (executeCommand, readFile, likely others) — full surface needs discovery
-- The invoke response format includes structured output that needs parsing for clean terminal display
+- The invoke response uses EventStream format: trace → orchestrationTrace → observation → codeInterpreterInvocationOutput → executionOutput
+- Only `print()` output appears in executionOutput; assignments produce agent text only
 - Target audience is developers who experiment with Code Interpreter frequently and want less friction
 
 ## Constraints
@@ -51,9 +54,14 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Interactive shell as primary interface | User's core need is terminal-like experience for experimentation | — Pending |
-| Wrap existing Bedrock CLI/SDK rather than direct API calls | Leverage existing auth and API surface | — Pending |
-| Language/framework TBD | Need research to determine best fit (Python/boto3 likely, but shell scripting could suffice) | — Pending |
+| Interactive shell as primary interface | User's core need is terminal-like experience for experimentation | Confirmed — Phase 1 |
+| Python 3.10+ with boto3, Click, prompt_toolkit, Rich | Best fit for AWS SDK integration and terminal UX | Shipped — Phase 1 |
+| Use invoke_inline_agent with AMAZON.CodeInterpreter | Direct API path, no agent-runtime needed | Validated end-to-end — Phase 1 |
+| ci-id not required by invoke_inline_agent API | Code Interpreter provisioned via action group signature | Discovered — Phase 1 |
+| 3-layer config precedence (file < env < CLI) | Standard convention, prevents accidental overrides | Shipped with 10 tests — Phase 1 |
+| Click group (not command) for CLI | Supports subcommands: exec, info, future start/resume/kill | Shipped — Phase 1 |
+| Lazy property pattern for AWS resources | Defer session/client creation until first use | Shipped — Phase 1 |
+| Exit codes: 0=success, 1=user error, 2=system error | Standard convention for automation | Shipped — Phase 1 |
 
 ---
-*Last updated: 2026-02-19 after initialization*
+*Last updated: 2026-02-20 after Phase 1*
