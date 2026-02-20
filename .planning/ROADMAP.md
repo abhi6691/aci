@@ -123,6 +123,14 @@ Plans:
 
 **Research Flag:** MEDIUM — prompt_toolkit patterns are standard, but response format shapes output handling
 
+**Plans:** 4 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — API refactor: bedrock-agentcore client, session management, exec wiring
+- [ ] 03-02-PLAN.md — Output formatting (stdout/stderr/timeout coloring) + multi-line input detection
+- [ ] 03-03-PLAN.md — Interactive REPL with prompt_toolkit, command routing, async polling
+- [ ] 03-04-PLAN.md — Tests for AgentCoreClient, OutputFormatter, multi-line, REPL routing
+
 ---
 
 ### Phase 4: File Operations
