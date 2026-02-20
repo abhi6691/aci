@@ -76,6 +76,13 @@ Plans:
 
 **Research Flag:** LOW — standard patterns, API surface known from Phase 1
 
+**Plans:** 3 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — SessionManager with CRUD operations, name generator, and atomic persistence
+- [ ] 02-02-PLAN.md — CLI subcommands (start, resume, kill, sessions) + exec auto-resume
+- [ ] 02-03-PLAN.md — Unit tests for SessionManager + CLI integration tests
+
 ---
 
 ### Phase 3: Interactive Shell + Command Execution
