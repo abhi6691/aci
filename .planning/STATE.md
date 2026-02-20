@@ -5,23 +5,23 @@
 See: .planning/PROJECT.md (updated 2026-02-20)
 
 **Core value:** Typing a command into ci-shell and seeing the output should feel identical to typing it into a local terminal. Zero ceremony between "I want to run something" and running it.
-**Current focus:** Phase 5 - Polish, Error Handling & Distribution
+**Current focus:** Milestone v1.0 complete
 
 ## Current Position
 
-Phase: 5 of 5 (Polish, Error Handling & Distribution)
-Plan: 2 of 3 complete -- executing plan 3
-Status: 05-02 complete (session expiry recovery + exit codes)
-Last activity: 2026-02-20 -- Completed 05-02-PLAN.md
+Phase: 5 of 5 (Polish, Error Handling & Distribution) — COMPLETE
+Plan: 3 of 3 complete
+Status: All phases complete. Milestone v1.0 delivered.
+Last activity: 2026-02-20 -- Phase 5 verified, milestone complete
 
-Progress: [██████████████████░░] 93%
+Progress: [████████████████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 15
-- Average duration: 4.3 min
-- Total execution time: 1.07 hours
+- Total plans completed: 16
+- Average duration: 4.4 min
+- Total execution time: 1.17 hours
 
 **By Phase:**
 
@@ -31,10 +31,10 @@ Progress: [██████████████████░░] 93%
 | 02 | 3 | 10 min | 3.3 min |
 | 03 | 4 | 18 min | 4.5 min |
 | 04 | 3 | 12 min | 4.0 min |
-| 05 | 2 | 13 min | 6.5 min |
+| 05 | 3 | 19 min | 6.3 min |
 
 **Recent Trend:**
-- Last 5 plans: 04-02 (4 min), 04-03 (4 min), 05-01 (6 min), 05-02 (7 min)
+- Last 5 plans: 04-03 (4 min), 05-01 (6 min), 05-02 (7 min), 05-03 (6 min)
 - Trend: Stable
 
 *Updated after each plan completion*
@@ -63,6 +63,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-02-20 (Phase 5 execution)
-Stopped at: Completed 05-02-PLAN.md
-Resume file: .planning/phases/05-polish-error-handling-distribution/05-CONTEXT.md
+Last session: 2026-02-20 (Milestone v1.0 complete)
+Stopped at: All 5 phases complete, 246 tests passing, v1.0.0 tagged
+Resume file: N/A — milestone complete
