@@ -5,16 +5,16 @@
 See: .planning/PROJECT.md (updated 2026-02-20)
 
 **Core value:** Typing a command into ci-shell and seeing the output should feel identical to typing it into a local terminal. Zero ceremony between "I want to run something" and running it.
-**Current focus:** Milestone v1.0 complete -- all 5 phases finished
+**Current focus:** Phase 5 - Polish, Error Handling & Distribution
 
 ## Current Position
 
-Phase: 5 of 5 (all complete)
-Plan: N/A -- milestone complete
-Status: All v1.0 phases complete, ready for milestone archival
-Last activity: 2026-02-20 -- Phase 4 transition complete, milestone v1.0 done
+Phase: 5 of 5 (Polish, Error Handling & Distribution)
+Plan: Not started
+Status: Phase 5 context gathered, ready to plan
+Last activity: 2026-02-20 -- Phase 5 context gathered
 
-Progress: [████████████████████] 100%
+Progress: [████████████████░░░░] 80%
 
 ## Performance Metrics
 
@@ -43,27 +43,28 @@ Progress: [████████████████████] 100%
 ### Decisions
 
 Decisions are logged in PROJECT.md Key Decisions table.
-All v1.0 decisions finalized across 4 phases (13 plans).
+Recent decisions affecting current work (from Phase 4):
 
-Key decisions by phase:
-- Phase 1: Python 3.10+, Click CLI, 3-layer config, invoke_inline_agent API
-- Phase 2: Docker-style session names, atomic file writes, exec auto-resume
-- Phase 3: AgentCoreClient direct tool invocation, prompt_toolkit REPL, FileHistory
-- Phase 4: FileTransferManager pure logic, base64 binary pipeline, 75MB limit, shlex parsing
+- 75MB upload limit (not 100MB) to account for 33% base64 overhead on binary files
+- MD5 hash-based temp file names for binary decode pipeline to avoid collisions
+- FileTransferManager is pure logic with no UI dependencies (click, prompt_toolkit)
+- check_overwrite returns bool; confirmation UX handled by caller (CLI/REPL)
+- shlex.split for REPL argument parsing handles quoted paths with spaces
 
 ### Pending Todos
 
-None -- all v1.0 work complete.
+None.
 
 ### Blockers/Concerns
 
-**v2.0 Considerations (deferred):**
+**Phase 5 Considerations:**
 - Session expiry detection mid-command, mid-file-transfer edge cases
 - PyPI name availability for ci-shell
 - Retry with exponential backoff for throttling (429)
+- Need to standardize exit codes across all CLI subcommands
 
 ## Session Continuity
 
-Last session: 2026-02-20 (Milestone v1.0 complete)
-Stopped at: All phases complete, ready for milestone archival via /gsd:complete-milestone v1.0
-Resume file: None
+Last session: 2026-02-20 (Phase 5 context gathered)
+Stopped at: Phase 5 context gathered, ready to plan Phase 5
+Resume file: .planning/phases/05-polish-error-handling-distribution/05-CONTEXT.md
