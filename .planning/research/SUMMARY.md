@@ -1,136 +1,130 @@
 # Research Synthesis: ci-shell
 
-## Critical Finding: Two Code Interpreter APIs Exist
+## Executive Summary
 
-The research uncovered a critical distinction:
+ci-shell wraps AWS AgentCore Code Interpreter into an interactive terminal experience. Research across 4 streams converges on a clear implementation path: Python with boto3, prompt_toolkit for the REPL, Click for CLI structure, Rich for output formatting.
 
-1. **Bedrock Agent Code Interpreter** — an `AMAZON.CodeInterpreter` action group within `invoke_agent`/`invoke_inline_agent`. Agent orchestration decides when to execute code. Individual tools (executeCommand, readFile) are abstracted away.
+**Critical finding:** Two distinct API surfaces exist for Code Interpreter. The user's workflow uses **AgentCore's direct APIs** (`CreateCodeInterpreter`, `StartCodeInterpreterSession`, `InvokeCodeInterpreter` with tools like `executeCommand`, `readFile`), NOT the Bedrock agent-runtime `invoke_agent` path that routes through an AI agent. This distinction is architecturally fundamental — we're building a direct shell, not an AI-mediated experience.
 
-2. **AgentCore Code Interpreter** — a standalone service with direct APIs: `CreateCodeInterpreter`, `StartCodeInterpreterSession`, `InvokeCodeInterpreter`, `StopCodeInterpreterSession`. Has explicit tools like `executeCommand` and `readFile`.
+## Two API Surfaces — Choosing the Right One
 
-**The user is using #2 (AgentCore).** They explicitly mentioned `executeCommand` as a tool in `invokeCodeInterpreter`. The IAM actions confirm this: `bedrock-agentcore:InvokeCodeInterpreter`. The prior-art researcher found an MCP server (`code-interpreter-mcp-server`) that wraps exactly this API using `bedrock-agentcore/code-interpreter` client.
+### Path A: Bedrock Agent Runtime (agent-mediated) — NOT our path
+- `invoke_agent()` / `invoke_inline_agent()` with `AMAZON.CodeInterpreter` action group
+- AI agent decides when/what code to execute based on natural language
+- Returns orchestration traces, agent responses, and code execution results
+- Good for AI assistants, NOT for direct terminal experience
 
-**Implication:** Our wrapper targets the AgentCore Code Interpreter APIs directly, NOT the Bedrock Agent orchestration layer. This simplifies the architecture significantly — we don't need an LLM in the loop, just direct tool invocation.
+### Path B: AgentCore Code Interpreter (direct invocation) — OUR path
+- Dedicated IAM actions: `CreateCodeInterpreter`, `StartCodeInterpreterSession`, `InvokeCodeInterpreter`, `StopCodeInterpreterSession`
+- Direct tool invocation: `executeCommand`, `readFile`, and likely `writeFile`
+- User sends exact commands, gets exact output — terminal-like experience
+- The MCP server precedent (`code-interpreter-mcp-server`) uses this path via `bedrock-agentcore` npm package
 
-## Consensus Across All Researchers
+**Decision: Path B.** This matches the user's existing workflow and delivers the terminal-like experience they want.
 
-| Decision | Consensus | Confidence |
-|----------|-----------|------------|
-| Language: Python | 4/4 agree | HIGH |
-| AWS SDK: boto3 | 4/4 agree | HIGH |
-| Interactive shell: prompt_toolkit | 4/4 agree | HIGH |
-| CLI framework: Click | 4/4 agree | HIGH |
-| Output formatting: Rich | 3/4 mention | HIGH |
-| Session storage: JSON files | 4/4 agree | HIGH |
-| Config location: ~/.config/ci-shell/ | XDG-compliant | HIGH |
-| Distribution: pip (primary) | 4/4 agree | HIGH |
+**API Discovery Gap:** The exact boto3 client name for AgentCore Code Interpreter needs validation. Options:
+1. `boto3.client('bedrock-agentcore')`
+2. `boto3.client('bedrock-agentcore-runtime')`
+3. A different service name not yet in public boto3
 
-## Technology Stack (Decided)
+The `bedrock-agentcore` npm package and IAM action prefix (`bedrock-agentcore:*`) suggest the boto3 service name follows a similar pattern. Phase 1 must resolve this.
 
-- **Python 3.10+** with boto3
-- **Click** for CLI entry points and subcommands
-- **prompt_toolkit** for the interactive shell (history, completion, auto-suggest)
-- **Rich** for output formatting (colored output, progress bars, tables)
-- **JSON files** for session state persistence (~/.config/ci-shell/)
-- **pytest** for testing, unittest.mock for AWS API mocking
+## Consensus Decisions
 
-## Architecture Approach
-
-```
-User Terminal
-    ↓ typed commands
-ci-shell (prompt_toolkit REPL)
-    ↓ maps to tool invocations
-boto3.client('bedrock-agentcore') or similar
-    ↓ InvokeCodeInterpreter(tool=executeCommand, ...)
-AWS AgentCore Code Interpreter
-    ↓ execution in sandbox
-Results returned to REPL
-```
-
-**Key difference from Bedrock Agent approach:** No LLM orchestration needed. User types bash commands → we call `executeCommand` directly. User says "pull file" → we call `readFile` directly. This is a thin wrapper, not an AI agent.
-
-## API Surface (Known vs Unknown)
-
-### Known (HIGH confidence)
-- Session lifecycle: create, start, stop, get, list sessions
-- Invoke with tools: `executeCommand`, `readFile` confirmed by user
-- Sessions last 8 hours
-- 25 concurrent sessions per account
-- File I/O: base64 encoded, max 5 files, 10MB total input, 1MB per output
-
-### Unknown (Needs Phase 1 Discovery)
-- Exact boto3 client name (`bedrock-agentcore`? `bedrock-agent-runtime`?)
-- Full list of invoke tools beyond executeCommand and readFile (writeFile? installPackage?)
-- Exact request/response JSON structure for InvokeCodeInterpreter
-- How `executeCommand` returns stdout/stderr/exit code
-- File path resolution in the sandbox
-- Whether `readFile` supports binary files and directory listing
-
-**Discovery strategy:** Phase 1 will start with hands-on API exploration — create a CI, start a session, invoke executeCommand, and inspect the response. The MCP server source code is the best reference for API patterns.
+| Decision | Choice | Confidence | Evidence |
+|----------|--------|------------|----------|
+| Language | Python 3.10+ | HIGH | All 4 streams agree; boto3 ecosystem, prompt_toolkit, AWS CLI v2 is Python |
+| AWS SDK | boto3 direct (not CLI subprocess) | HIGH | Better error handling, streaming, testing; prior-art confirms |
+| Interactive shell | prompt_toolkit | HIGH | Production-proven (IPython, pgcli); history, completion, highlighting |
+| CLI framework | click | HIGH | Decorator-based, automatic help, subcommands |
+| Output formatting | rich | HIGH | Styled text, progress bars, tables |
+| Config location | `~/.config/ci-shell/` (XDG) | HIGH | Modern pattern, gh CLI precedent |
+| Session storage | JSON files initially | HIGH | Simple, debuggable; SQLite if queries needed later |
+| Distribution | pip (primary) | HIGH | Standard Python packaging |
 
 ## Findings That Challenge PROJECT.md Assumptions
 
-1. **"Automatic session creation on a specified Code Interpreter"** — Sessions have a create + start two-step process, not one-step. Need to handle both.
+1. **Session duration** — PROJECT.md says "8 hours". Bedrock agent-runtime APIs show configurable `idleSessionTTLInSeconds` (60-3600s). AgentCore-specific session TTL may differ. Needs validation.
 
-2. **"Discover and expose all available invoke API tools"** — Individual tools ARE available (unlike the Bedrock Agent approach). But exact tool list needs runtime discovery.
+2. **"Easy thing to do"** — Core loop (send command, get output) IS straightforward with direct AgentCore APIs. But API discovery, response parsing, and file encoding (base64) add real complexity.
 
-3. **"8-hour sessions"** — API research shows configurable idle timeout (60-3600s) PLUS the 8-hour max lifespan. Idle timeout may kill sessions before 8 hours.
+3. **File operations** — Not simple filesystem access. Files transferred via base64-encoded byte content or S3 references. Constraints: max 5 files, 10MB total input, 1MB per output file.
 
-4. **"Like SSH into a remote box"** — Since we're calling `executeCommand` per-command (not streaming a shell), there's no persistent shell state (environment variables, working directory) unless the sandbox preserves it across invocations. Needs validation.
+4. **Available tools** — User confirmed `executeCommand` and `readFile`. The MCP server precedent shows 10 tools including session management. Full tool enumeration needs discovery during Phase 1.
+
+## Architecture Blueprint
+
+```
+User Terminal
+    | stdin (shell commands)
+    v
+ci-shell (prompt_toolkit REPL)
+    |-- Command Router
+    |   |-- Shell commands  --> InvokeCodeInterpreter(executeCommand)
+    |   |-- upload/push     --> InvokeCodeInterpreter(writeFile) or session file API
+    |   |-- download/pull   --> InvokeCodeInterpreter(readFile) + local write
+    |   |-- session mgmt    --> StartSession / StopSession / ListSessions
+    |   '-- exit/kill       --> StopCodeInterpreterSession
+    |-- Session Manager
+    |   |-- Create/resume/kill sessions
+    |   |-- Track state in ~/.config/ci-shell/sessions.json
+    |   '-- Handle expiry + auto-resume
+    '-- AWS Client (boto3)
+        |-- AgentCore Code Interpreter client
+        |-- Credential chain (profiles, SSO, env vars)
+        '-- Retry logic with exponential backoff
+    | API calls
+    v
+AWS AgentCore Code Interpreter
+    | execution in sandbox
+    v
+Results returned --> parsed --> displayed as terminal output
+```
+
+## Prior Art
+
+| Tool | Relevance | Key Takeaway |
+|------|-----------|-------------|
+| code-interpreter-mcp-server | HIGH | Shows exact AgentCore API patterns; 10 tools; session lifecycle |
+| AWS SSM Session Manager | HIGH | Architectural blueprint for interactive remote sessions |
+| bedrock-agentcore SDK (Python) | MEDIUM | For deploying agents TO AgentCore, not using CI directly; no CI client code |
+| IPython / pgcli | MEDIUM | REPL patterns: history, completion, syntax highlighting |
+| docker exec / kubectl exec | MEDIUM | UX patterns for remote command execution |
+
+## Confidence Assessment
+
+| Area | Level | Gap |
+|------|-------|-----|
+| Python stack choice | HIGH | None |
+| CLI UX patterns | HIGH | None |
+| AgentCore direct API surface | LOW | boto3 client name unknown; tool enumeration incomplete |
+| Session lifecycle behavior | MEDIUM | TTL mechanics need validation |
+| File transfer mechanics | MEDIUM | Base64 encoding confirmed; exact tool methods unclear |
+| Error/edge cases | LOW | Session expiry mid-command, rate limits undocumented |
 
 ## Recommended Phase Structure
 
-### Phase 1: Foundation + API Discovery
-- Project scaffolding (pyproject.toml, package structure)
-- boto3 client discovery (find the right client/methods)
-- Basic session lifecycle (create CI session, start, stop)
-- Single command execution via executeCommand
-- Parse and display stdout/stderr
+1. **Phase 1: Project Setup + API Discovery** — Package structure, discover boto3 client, minimal proof-of-concept (send command via executeCommand, get output)
+2. **Phase 2: Session Lifecycle** — Create, resume, kill sessions; local state persistence; expiry detection
+3. **Phase 3: Interactive Shell** — prompt_toolkit REPL with history, completion, signal handling, rich output
+4. **Phase 4: File Operations** — Upload/download files, list workspace contents, progress bars
+5. **Phase 5: Polish & Distribution** — Error recovery, config profiles, pip package, tests, docs
 
-### Phase 2: Interactive Shell
-- prompt_toolkit REPL loop
-- Command history (FileHistory)
-- Signal handling (Ctrl+C, Ctrl+D)
-- Session auto-creation on first command
-- Error display and handling
+**Phase ordering rationale:**
+- API discovery MUST come first (biggest unknown, blocks everything)
+- Session management before shell (need working backend)
+- Shell before file ops (core experience first)
+- Polish last (cross-cutting concerns)
 
-### Phase 3: Session Management
-- Suspend/resume (persist session ID locally)
-- Session listing and status
-- Explicit kill command
-- Auto-detect expired sessions
+## Open Questions for Phase 1
 
-### Phase 4: File Operations
-- Pull files from CI (readFile → local)
-- Push files to CI (local → writeFile or equivalent)
-- Progress display with Rich
-- File listing in CI environment
-
-### Phase 5: Polish & Distribution
-- Configuration file support (profiles, regions)
-- Tab completion for commands
-- pip-installable package
-- Error recovery (session expiry, network issues)
-- Testing
-
-## Open Questions for Roadmap
-
-1. **Working directory persistence** — Does `cd /tmp && pwd` in one invocation affect the next? Critical for terminal-like UX.
-2. **Environment variable persistence** — Does `export FOO=bar` persist across invocations?
-3. **Shell state** — Is there a way to maintain a persistent bash process, or is each executeCommand isolated?
-4. **Streaming** — Does InvokeCodeInterpreter support streaming output, or is it request/response?
-5. **writeFile tool** — Does it exist? If not, can we use executeCommand with `cat > file` as workaround?
-
-## Risk Assessment
-
-| Risk | Likelihood | Impact | Mitigation |
-|------|-----------|--------|------------|
-| boto3 client not found for AgentCore CI | LOW | HIGH | Fall back to raw HTTP calls or AWS CLI subprocess |
-| No shell state persistence across invocations | MEDIUM | MEDIUM | Track cwd/env locally, prepend to each command |
-| executeCommand doesn't return exit codes | MEDIUM | LOW | Infer from error field presence |
-| File size limits too restrictive | LOW | LOW | Chunk large files, warn user |
-| Idle timeout kills session unexpectedly | MEDIUM | MEDIUM | Track last activity, warn before timeout |
+1. What is the exact boto3 client name for AgentCore Code Interpreter?
+2. What are the method signatures for `InvokeCodeInterpreter`?
+3. What tools are available beyond `executeCommand` and `readFile`?
+4. How does session TTL actually work (idle timeout vs fixed window)?
+5. What's the response format for `executeCommand` (stdout, stderr, exit code)?
+6. Do files persist across invocations within the same session?
 
 ---
-*Synthesized from 4 research documents on 2026-02-19*
+*Research completed: 2026-02-19*
+*Ready for roadmap: yes*
