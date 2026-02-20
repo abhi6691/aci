@@ -10,18 +10,18 @@ See: .planning/PROJECT.md (updated 2026-02-20)
 ## Current Position
 
 Phase: 5 of 5 (Polish, Error Handling & Distribution)
-Plan: 1 of 3 complete -- executing plan 2
-Status: 05-01 complete (retry + error classification)
-Last activity: 2026-02-20 -- Completed 05-01-PLAN.md
+Plan: 2 of 3 complete -- executing plan 3
+Status: 05-02 complete (session expiry recovery + exit codes)
+Last activity: 2026-02-20 -- Completed 05-02-PLAN.md
 
-Progress: [█████████████████░░░] 87%
+Progress: [██████████████████░░] 93%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 14
+- Total plans completed: 16
 - Average duration: 4.1 min
-- Total execution time: 0.97 hours
+- Total execution time: 1.07 hours
 
 **By Phase:**
 
@@ -31,10 +31,10 @@ Progress: [█████████████████░░░] 87%
 | 02 | 3 | 10 min | 3.3 min |
 | 03 | 4 | 18 min | 4.5 min |
 | 04 | 3 | 12 min | 4.0 min |
-| 05 | 1 | 6 min | 6.0 min |
+| 05 | 3 | 18 min | 6.0 min |
 
 **Recent Trend:**
-- Last 5 plans: 04-01 (4 min), 04-02 (4 min), 04-03 (4 min), 05-01 (6 min)
+- Last 5 plans: 04-02 (4 min), 04-03 (4 min), 05-01 (6 min), 05-02 (6 min), 05-03 (6 min)
 - Trend: Stable
 
 *Updated after each plan completion*
@@ -49,6 +49,8 @@ Recent decisions affecting current work (from Phase 5):
 - CIShellError extends RuntimeError (not Exception) for backward compat with 20+ existing handlers
 - Retryable errors re-raised past inner try/except to reach retry decorator
 - _is_retryable static helper extracts duplicate retry-check logic
+- Version 1.0.0: bumped from 0.1.0 to signal production readiness
+- Updated existing test assertions to match new version string
 
 ### Pending Todos
 
@@ -56,13 +58,10 @@ None.
 
 ### Blockers/Concerns
 
-**Phase 5 Remaining:**
-- Session expiry detection mid-command, mid-file-transfer edge cases (05-02)
-- PyPI name availability for ci-shell (05-03)
-- ~~Retry with exponential backoff for throttling (429)~~ (done in 05-01)
+None -- all phases complete.
 
 ## Session Continuity
 
 Last session: 2026-02-20 (Phase 5 execution)
-Stopped at: Completed 05-01-PLAN.md
+Stopped at: Completed 05-03-PLAN.md -- ALL PLANS COMPLETE
 Resume file: .planning/phases/05-polish-error-handling-distribution/05-CONTEXT.md
