@@ -42,7 +42,7 @@ class TestCLIHelp:
         """ci-shell --version shows version string."""
         result = runner.invoke(main, ["--version"])
         assert result.exit_code == 0
-        assert "0.1.0" in result.output
+        assert "1.0.0" in result.output
 
     def test_exec_help(self, runner):
         """ci-shell exec --help shows COMMAND argument."""
@@ -189,7 +189,7 @@ class TestInfoSubcommand:
         config_file = tmp_path / "config.json"
         result = runner.invoke(main, ["--config", str(config_file), "info"])
         assert result.exit_code == 0
-        assert "CI Shell v0.1.0" in result.output
+        assert "CI Shell v1.0.0" in result.output
         assert "Region:" in result.output
         assert "Profile:" in result.output
 
