@@ -1,171 +1,197 @@
 # Roadmap: ci-shell
 
-## Overview
+**Created:** 2026-02-19
+**Depth:** standard (5 phases)
+**Coverage:** 31/31 v1 requirements mapped
 
-ci-shell transforms AWS AgentCore Code Interpreter from a low-level API into a terminal-like experience. The journey spans 5 phases: discover and configure the AgentCore direct APIs (not the agent-runtime path), build session management, create an interactive REPL with command execution, add file transfer capabilities, and polish error handling for production readiness. Each phase delivers observable user capabilities, building toward the core value: zero ceremony between wanting to run a command and seeing its output.
-
-**Critical architectural note:** This project uses AgentCore's **direct Code Interpreter APIs** (InvokeCodeInterpreter with executeCommand/readFile tools), NOT the Bedrock agent-runtime invoke_agent path. We're building a direct shell, not an AI-mediated experience.
-
-## Phases
-
-**Phase Numbering:**
-- Integer phases (1, 2, 3): Planned milestone work
-- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
-
-Decimal phases appear between their surrounding integers in numeric order.
-
-- [ ] **Phase 1: Project Setup + API Discovery** - Install ci-shell, configure Code Interpreter connection, discover boto3 client for AgentCore
-- [ ] **Phase 2: Session Lifecycle** - Create, resume, kill, and list Code Interpreter sessions
-- [ ] **Phase 3: Interactive Shell + Command Execution** - Interactive REPL with command history, execute shell commands, see output
-- [ ] **Phase 4: File Operations** - Upload and download files between local and Code Interpreter environments
-- [ ] **Phase 5: Polish, Error Handling & Distribution** - Handle session expiry, credential errors, and network issues gracefully
-
-## Phase Details
+## Milestone 1: v1 Release
 
 ### Phase 1: Project Setup + API Discovery
-**Goal**: User can install ci-shell and successfully invoke the AgentCore Code Interpreter API (proof that direct path works)
-**Depends on**: Nothing (first phase)
-**Requirements**: SETUP-01, SETUP-02, SETUP-03, SETUP-04, SETUP-05
-**Success Criteria** (what must be TRUE):
-  1. User can install ci-shell via `pip install ci-shell` (or pip install from local directory for v1)
-  2. User can create a config file at `~/.config/ci-shell/config.json` with CI ID, region, and AWS profile
-  3. User can override config via CLI flags (`--ci-id`, `--region`, `--profile`) and environment variables
-  4. ci-shell can authenticate to AWS using the standard boto3 credential chain
-  5. ci-shell can successfully invoke the AgentCore Code Interpreter API (boto3 client name discovered, basic executeCommand call works)
-**Plans**: TBD
 
-Plans:
-- [ ] 01-01: TBD
-- [ ] 01-02: TBD
-- [ ] 01-03: TBD
+**Goal:** User can `pip install ci-shell` and the tool can successfully authenticate and invoke AgentCore Code Interpreter APIs.
 
-**Phase 1 Risks:**
-- Boto3 client name for AgentCore is unknown (could be `bedrock-agentcore`, `bedrock-agentcore-runtime`, or unlisted)
-- API method signatures are undocumented in public boto3 docs
-- May need to examine MCP server source or use AWS CLI with `--debug` to reverse-engineer API calls
+**Requirements:** SETUP-01, SETUP-02, SETUP-03, SETUP-04, SETUP-05
+
+**Delivers:**
+- Python package structure (pyproject.toml, src layout)
+- `ci-shell` CLI entry point via Click
+- Config file loading from `~/.config/ci-shell/config.json`
+- CLI flag overrides (`--ci-id`, `--region`, `--profile`)
+- Environment variable overrides (`CI_SHELL_CI_ID`, `AWS_PROFILE`, `AWS_REGION`)
+- boto3 credential chain integration
+- API discovery: validate boto3 client name, method signatures, available tools
+- Proof-of-concept: `ci-shell exec "ls -la"` executes a command and prints output
+
+**Success Criteria:**
+1. `pip install -e .` installs ci-shell with `ci-shell` command available
+2. `ci-shell --help` shows available commands and options
+3. Config file is loaded and merged with CLI flags and env vars
+4. boto3 authenticates successfully using standard credential chain
+5. A single command can be sent to Code Interpreter and output displayed
+
+**Key Risks:**
+- boto3 client name for AgentCore Code Interpreter is unknown (must discover)
+- API method signatures are undocumented in public docs
+- Tool enumeration (beyond executeCommand, readFile) needs validation
+
+**Research Flag:** HIGH — API discovery is the primary objective of this phase
+
+---
 
 ### Phase 2: Session Lifecycle
-**Goal**: User can create, resume, and manage Code Interpreter sessions without manual AWS CLI commands
-**Depends on**: Phase 1
-**Requirements**: SESS-01, SESS-02, SESS-03, SESS-04, SESS-05, SESS-06, SESS-07
-**Success Criteria** (what must be TRUE):
-  1. User can start a new Code Interpreter session with a single `ci-shell` command
-  2. Session is automatically created on first command if none exists (no manual setup required)
-  3. User can detach from a session and resume it later within the session lifespan
-  4. User can explicitly kill a session to prevent reuse
-  5. User can list all active sessions with their IDs, creation times, and expiry times
-  6. Session state (ID, CI ID, creation time, expiry) is persisted locally in `~/.config/ci-shell/sessions.json`
-  7. Expired sessions are detected and automatically cleaned up from local state
-**Plans**: TBD
 
-Plans:
-- [ ] 02-01: TBD
-- [ ] 02-02: TBD
-- [ ] 02-03: TBD
+**Goal:** User can create, resume, and kill Code Interpreter sessions without touching AWS CLI directly.
 
-**Phase 2 Risks:**
-- Session TTL mechanics unclear (PROJECT.md says 8 hours, but agent-runtime shows configurable idle timeouts)
-- Session persistence format needs to support future multi-profile use
+**Requirements:** SESS-01, SESS-02, SESS-03, SESS-04, SESS-05, SESS-06, SESS-07
+
+**Depends on:** Phase 1 (boto3 client and config working)
+
+**Delivers:**
+- `ci-shell start` — create new session on configured Code Interpreter
+- `ci-shell resume` — reconnect to existing session (if within lifespan)
+- `ci-shell kill` — terminate session permanently
+- `ci-shell sessions` — list active sessions with status, age, expiry
+- Auto-create session on first command if none exists
+- Local session state in `~/.config/ci-shell/sessions.json`
+- Automatic detection and cleanup of expired sessions
+
+**Success Criteria:**
+1. `ci-shell start` creates a session and prints session ID
+2. `ci-shell sessions` lists sessions with created time, expiry, status
+3. After detaching, `ci-shell resume` reconnects to the same session
+4. `ci-shell kill` terminates session; subsequent resume fails gracefully
+5. Expired sessions are detected and removed from local state
+6. First command auto-creates session if none exists
+
+**Key Risks:**
+- Session TTL mechanics may differ from expectations (8 hours vs idle timeout)
+- Session state persistence needs atomic file writes to avoid corruption
+
+**Research Flag:** LOW — standard patterns, API surface known from Phase 1
+
+---
 
 ### Phase 3: Interactive Shell + Command Execution
-**Goal**: User has a terminal-like REPL where typing a command produces output, just like a local shell
-**Depends on**: Phase 2
-**Requirements**: EXEC-01, EXEC-02, EXEC-03, EXEC-04, EXEC-05, SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06
-**Success Criteria** (what must be TRUE):
-  1. User can launch an interactive REPL by running `ci-shell`
-  2. REPL displays a command prompt (e.g., `ci-shell>`) and waits for user input
-  3. User can type a shell command (e.g., `ls -la`) and see stdout output displayed in the terminal
-  4. User can distinguish stderr/error output from stdout (different color or prefix)
-  5. Exit codes are displayed after each command when available (e.g., `[exit: 0]`)
-  6. Long-running command output streams to the terminal in real-time (not buffered until completion)
-  7. Command history persists across sessions and is stored in `~/.config/ci-shell/history`
-  8. User can search history with Ctrl+R (reverse incremental search)
-  9. User can exit cleanly with `exit` command, Ctrl+D, or Ctrl+C twice
-  10. Ctrl+C cancels current input line without exiting the shell
-**Plans**: TBD
 
-Plans:
-- [ ] 03-01: TBD
-- [ ] 03-02: TBD
-- [ ] 03-03: TBD
-- [ ] 03-04: TBD
+**Goal:** User has a terminal-like REPL where typing commands produces output — the core experience.
 
-**Phase 3 Risks:**
-- InvokeCodeInterpreter response format (stdout/stderr/exit code structure) needs parsing
-- Streaming output may require polling or event-based API calls
-- prompt_toolkit signal handling needs careful integration with boto3 blocking calls
+**Requirements:** EXEC-01, EXEC-02, EXEC-03, EXEC-04, EXEC-05, SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06
+
+**Depends on:** Phase 2 (session management working)
+
+**Delivers:**
+- `ci-shell` (no args) launches interactive REPL
+- Command prompt (`ci-shell>`) with prompt_toolkit
+- Commands sent via `executeCommand` tool through `InvokeCodeInterpreter`
+- stdout displayed directly, stderr/errors distinguished (color or prefix)
+- Exit code displayed when available
+- Streaming output for long-running commands
+- Persistent command history in `~/.config/ci-shell/history`
+- Ctrl+R for reverse history search
+- Ctrl+C cancels current input, Ctrl+D or `exit` closes shell
+- Clean shutdown (session suspend, not kill, on exit)
+
+**Success Criteria:**
+1. Running `ci-shell` drops into interactive prompt
+2. Typing `ls -la` shows directory listing from CI environment
+3. Errors are visually distinct from normal output
+4. `echo $?` (or equivalent) shows last exit code
+5. Long-running command (`sleep 5 && echo done`) shows output as it arrives
+6. Closing and reopening shell preserves command history
+7. Ctrl+R searches through history
+8. Ctrl+C during typing clears the line; double Ctrl+C exits
+9. Exiting suspends (not kills) the session
+
+**Key Risks:**
+- Output streaming depends on API response format (may be synchronous)
+- Exit code availability depends on what executeCommand returns
+- Distinguishing stdout/stderr depends on response structure
+
+**Research Flag:** MEDIUM — prompt_toolkit patterns are standard, but response format shapes output handling
+
+---
 
 ### Phase 4: File Operations
-**Goal**: User can transfer files between local machine and Code Interpreter environment like scp
-**Depends on**: Phase 3
-**Requirements**: FILE-01, FILE-02, FILE-03, FILE-04
-**Success Criteria** (what must be TRUE):
-  1. User can upload a local file to the Code Interpreter environment (e.g., `upload ./data.csv /workspace/data.csv`)
-  2. User can download a file from Code Interpreter to local machine (e.g., `download /workspace/output.txt ./output.txt`)
-  3. File transfers display progress indication (percentage or progress bar)
-  4. File size limits are validated before upload with clear error messages (max 10MB input, 1MB per output file)
-**Plans**: TBD
 
-Plans:
-- [ ] 04-01: TBD
-- [ ] 04-02: TBD
+**Goal:** User can transfer files between local machine and Code Interpreter environment, like scp.
 
-**Phase 4 Risks:**
-- Files are transferred via base64 encoding (increases size by ~33%)
-- Constraints: max 5 files, 10MB total input, 1MB per output file
-- Need to discover if writeFile tool exists or if files are sent via session creation
+**Requirements:** FILE-01, FILE-02, FILE-03, FILE-04
+
+**Depends on:** Phase 3 (command execution and shell working)
+
+**Delivers:**
+- `upload <local-path> [remote-path]` shell command (in REPL)
+- `download <remote-path> [local-path]` shell command (in REPL)
+- `ci-shell push <local> <remote>` CLI command (non-interactive)
+- `ci-shell pull <remote> <local>` CLI command (non-interactive)
+- Progress bars for transfers (via Rich)
+- File size validation before upload (with clear error: "File is X MB, limit is 10 MB")
+- Base64 encoding/decoding handled transparently
+
+**Success Criteria:**
+1. `ci-shell push ./data.csv /tmp/data.csv` uploads file to CI
+2. Inside REPL: `upload ./script.py` sends file to CI workspace
+3. `ci-shell pull /tmp/results.csv ./results.csv` downloads to local
+4. Progress bar shows during transfer
+5. Attempting to upload a file >10MB fails with clear size limit message
+6. Downloaded files match original content (no corruption)
+
+**Key Risks:**
+- File path resolution in CI sandbox unclear (where do uploaded files land?)
+- readFile tool may not support arbitrary paths
+- Base64 encoding for binary files needs testing
+- 1MB per output file limit constrains downloads
+
+**Research Flag:** MEDIUM — file access patterns in CI sandbox need experimentation
+
+---
 
 ### Phase 5: Polish, Error Handling & Distribution
-**Goal**: ci-shell handles common failure modes gracefully and is ready for user distribution
-**Depends on**: Phase 4
-**Requirements**: ERR-01, ERR-02, ERR-03, ERR-04
-**Success Criteria** (what must be TRUE):
-  1. Session expiry is detected mid-operation and user is notified with option to auto-create a new session
-  2. AWS credential errors produce actionable messages (e.g., "AWS credentials not found. Run 'aws configure' or set AWS_PROFILE.")
-  3. API throttling is handled with automatic retry and exponential backoff (user sees "Retrying..." message)
-  4. Network errors produce clear messages with retry guidance (e.g., "Connection failed. Check network and try again.")
-  5. ci-shell is packaged and distributed via pip (uploaded to PyPI or installable via `pip install -e .`)
-**Plans**: TBD
 
-Plans:
-- [ ] 05-01: TBD
-- [ ] 05-02: TBD
+**Goal:** ci-shell handles failure modes gracefully and is ready for team distribution.
 
-**Phase 5 Risks:**
-- Error detection may require parsing boto3 exception types (ClientError, etc.)
-- Retry logic needs to distinguish transient from permanent failures
+**Requirements:** ERR-01, ERR-02, ERR-03, ERR-04
+
+**Depends on:** Phase 4 (all features implemented)
+
+**Delivers:**
+- Session expiry detection with auto-create option
+- Actionable credential error messages ("AWS credentials not found. Run 'aws configure' or set AWS_PROFILE")
+- Automatic retry with exponential backoff for throttling (429)
+- Network error handling with clear messages
+- Exit codes for automation (0=success, 1=user error, 2=system error)
+- PyPI-ready package (pyproject.toml metadata, README)
+- `pip install ci-shell` works from PyPI
+
+**Success Criteria:**
+1. Session expiry mid-command shows message and offers to create new session
+2. Running without AWS credentials shows actionable error (not raw boto3 traceback)
+3. Rapid commands hitting rate limit are retried automatically with backoff
+4. Network disconnect shows "Connection lost. Check network and retry."
+5. `pip install ci-shell` installs from PyPI successfully
+6. `ci-shell --version` shows correct version
+
+**Key Risks:**
+- Edge cases in session expiry (mid-command, mid-file-transfer)
+- PyPI name availability
+
+**Research Flag:** LOW — standard patterns for all deliverables
+
+---
 
 ## Coverage Validation
 
-**v1 Requirements mapped:** 31/31 (100%)
+| Phase | Requirements | Count |
+|-------|-------------|-------|
+| Phase 1 | SETUP-01, SETUP-02, SETUP-03, SETUP-04, SETUP-05 | 5 |
+| Phase 2 | SESS-01, SESS-02, SESS-03, SESS-04, SESS-05, SESS-06, SESS-07 | 7 |
+| Phase 3 | EXEC-01, EXEC-02, EXEC-03, EXEC-04, EXEC-05, SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06 | 11 |
+| Phase 4 | FILE-01, FILE-02, FILE-03, FILE-04 | 4 |
+| Phase 5 | ERR-01, ERR-02, ERR-03, ERR-04 | 4 |
+| **Total** | | **31** |
 
-| Category | Requirements | Phase |
-|----------|--------------|-------|
-| Setup & Configuration | SETUP-01 through SETUP-05 (5 reqs) | Phase 1 |
-| Session Lifecycle | SESS-01 through SESS-07 (7 reqs) | Phase 2 |
-| Command Execution | EXEC-01 through EXEC-05 (5 reqs) | Phase 3 |
-| Interactive Shell | SHELL-01 through SHELL-06 (6 reqs) | Phase 3 |
-| File Operations | FILE-01 through FILE-04 (4 reqs) | Phase 4 |
-| Error Handling | ERR-01 through ERR-04 (4 reqs) | Phase 5 |
-
-**Unmapped requirements:** 0
-**Orphaned requirements:** None
-
-See REQUIREMENTS.md for detailed traceability table.
-
-## Progress
-
-**Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
-
-| Phase | Plans Complete | Status | Completed |
-|-------|----------------|--------|-----------|
-| 1. Project Setup + API Discovery | 0/3 | Not started | - |
-| 2. Session Lifecycle | 0/3 | Not started | - |
-| 3. Interactive Shell + Command Execution | 0/4 | Not started | - |
-| 4. File Operations | 0/2 | Not started | - |
-| 5. Polish, Error Handling & Distribution | 0/2 | Not started | - |
+**Unmapped v1 requirements:** 0
 
 ---
 *Roadmap created: 2026-02-19*
-*Last updated: 2026-02-19*
+*Last updated: 2026-02-19 after initial creation*
