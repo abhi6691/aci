@@ -1,7 +1,7 @@
 """Click CLI entry point for ci-shell."""
 
 import sys
-import uuid
+from datetime import datetime, timezone
 
 import click
 from pathlib import Path
@@ -9,8 +9,60 @@ from typing import Optional
 
 from . import __version__
 from .client import AWSClient
-from .config import ConfigManager
+from .config import ConfigManager, get_config_dir
 from .executor import Executor
+from .session import SessionManager
+
+
+def _get_session_manager(ctx: click.Context) -> SessionManager:
+    """Create a SessionManager from the current Click context."""
+    cfg: ConfigManager = ctx.obj["config"]
+    return SessionManager(config_dir=get_config_dir(), region=cfg.region)
+
+
+def _format_relative_time(iso_str: str) -> str:
+    """Format an ISO 8601 timestamp as a relative time string.
+
+    Examples: "5s ago", "10 min ago", "2h 30m ago", "3d ago".
+    For future times: "in 5m", "in 2h 30m".
+    """
+    dt = datetime.fromisoformat(iso_str)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    delta = now - dt
+    seconds = int(delta.total_seconds())
+
+    if seconds < 0:
+        # Future time (e.g., expiry)
+        seconds = abs(seconds)
+        if seconds < 60:
+            return f"in {seconds}s"
+        minutes = seconds // 60
+        if minutes < 60:
+            return f"in {minutes}m"
+        hours = minutes // 60
+        remaining_min = minutes % 60
+        if hours < 24:
+            if remaining_min:
+                return f"in {hours}h {remaining_min}m"
+            return f"in {hours}h"
+        days = hours // 24
+        return f"in {days}d"
+
+    if seconds < 60:
+        return f"{seconds}s ago"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes} min ago"
+    hours = minutes // 60
+    remaining_min = minutes % 60
+    if hours < 24:
+        if remaining_min:
+            return f"{hours}h {remaining_min}m ago"
+        return f"{hours}h ago"
+    days = hours // 24
+    return f"{days}d ago"
 
 
 @click.group()
@@ -50,8 +102,9 @@ def main(
 
 @main.command(name="exec")
 @click.argument("command")
+@click.option("--new", "force_new", is_flag=True, help="Force create new session")
 @click.pass_context
-def exec_command(ctx: click.Context, command: str) -> None:
+def exec_command(ctx: click.Context, command: str, force_new: bool) -> None:
     """Execute a command on Code Interpreter."""
     cfg = ctx.obj["config"]
 
@@ -69,10 +122,17 @@ def exec_command(ctx: click.Context, command: str) -> None:
         sys.exit(1)
 
     try:
+        # Get or create session via SessionManager
+        mgr = _get_session_manager(ctx)
+        session, created = mgr.get_or_create(force_new=force_new)
+        if created:
+            click.echo(f"Creating session {session.name}...", err=True)
+        else:
+            click.echo(f"Resuming session {session.name}...", err=True)
+
         client = AWSClient(region=cfg.region, profile=cfg.profile)
         executor = Executor(client=client)
-        session_id = str(uuid.uuid4())
-        result = executor.invoke(input_text=command, session_id=session_id)
+        result = executor.invoke(input_text=command, session_id=session.session_id)
     except RuntimeError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(2)
@@ -90,6 +150,116 @@ def exec_command(ctx: click.Context, command: str) -> None:
         click.echo(f"\n[{len(result.files)} file(s) generated]", err=True)
 
     sys.exit(0 if not result.is_error else 1)
+
+
+@main.command()
+@click.option("--name", default=None, help="Session name (auto-generated if omitted)")
+@click.pass_context
+def start(ctx: click.Context, name: Optional[str]) -> None:
+    """Start a new Code Interpreter session."""
+    mgr = _get_session_manager(ctx)
+    try:
+        session = mgr.create(name=name)
+    except ValueError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+    click.echo(f"Session '{session.name}' started (ID: {session.session_id[:8]})")
+
+
+@main.command()
+@click.argument("name", required=False, default=None)
+@click.pass_context
+def resume(ctx: click.Context, name: Optional[str]) -> None:
+    """Resume an existing session."""
+    mgr = _get_session_manager(ctx)
+
+    if name:
+        session = mgr.get_by_name(name)
+        if session is None:
+            click.echo(f"Error: Session '{name}' not found or expired.", err=True)
+            sys.exit(1)
+    else:
+        session = mgr.get_most_recent()
+        if session is None:
+            click.echo(
+                "Error: No active sessions. Run 'ci-shell start' to create one.",
+                err=True,
+            )
+            sys.exit(1)
+
+    click.echo(f"Resuming session '{session.name}' (ID: {session.session_id[:8]})")
+
+
+@main.command()
+@click.argument("name", required=False, default=None)
+@click.option("--all", "kill_all", is_flag=True, help="Kill all sessions")
+@click.pass_context
+def kill(ctx: click.Context, name: Optional[str], kill_all: bool) -> None:
+    """Kill a session."""
+    mgr = _get_session_manager(ctx)
+
+    if kill_all:
+        active = mgr.list_active()
+        if not active:
+            click.echo("No active sessions.")
+            return
+        click.confirm(f"Kill {len(active)} session(s)?", abort=True)
+        count = mgr.kill_all()
+        click.echo(f"Killed {count} session(s).")
+        return
+
+    if name:
+        session = mgr.kill(name=name)
+        if session is None:
+            click.echo(f"Error: Session '{name}' not found.", err=True)
+            sys.exit(1)
+        click.echo(f"Killed session '{session.name}'.")
+    else:
+        session = mgr.kill()
+        if session is None:
+            click.echo("No active sessions.", err=True)
+            sys.exit(1)
+        click.echo(f"Killed session '{session.name}'.")
+
+
+@main.command(name="sessions")
+@click.pass_context
+def sessions_list(ctx: click.Context) -> None:
+    """List active sessions."""
+    mgr = _get_session_manager(ctx)
+    active = mgr.list_active()
+
+    if not active:
+        click.echo("No active sessions.")
+        return
+
+    # Build table data
+    headers = ["Name", "ID", "Status", "Created", "Expires", "Region", "Last Used"]
+    rows = []
+    for i, s in enumerate(active):
+        name_display = f"* {s.name}" if i == 0 else f"  {s.name}"
+        rows.append([
+            name_display,
+            s.session_id[:8],
+            s.status,
+            _format_relative_time(s.created_at),
+            _format_relative_time(s.expires_at),
+            s.region,
+            _format_relative_time(s.last_used_at),
+        ])
+
+    # Calculate column widths
+    widths = [
+        max(len(h), max(len(r[i]) for r in rows))
+        for i, h in enumerate(headers)
+    ]
+    fmt = "  ".join(f"{{:<{w}}}" for w in widths)
+
+    # Print table
+    click.echo(fmt.format(*headers))
+    click.echo("  ".join("-" * w for w in widths))
+    for row in rows:
+        click.echo(fmt.format(*row))
 
 
 @main.command()
