@@ -36,11 +36,12 @@
 
 **Research Flag:** HIGH — API discovery is the primary objective of this phase
 
-**Plans:** 2 plans
+**Plans:** 3 plans
 
 Plans:
-- [ ] 01-01-PLAN.md — Package structure + ConfigManager with 3-layer precedence
-- [ ] 01-02-PLAN.md — AWS client, API discovery, and exec subcommand
+- [x] 01-01-PLAN.md — Package structure + ConfigManager with 3-layer precedence
+- [x] 01-02-PLAN.md — AWS client, credential validation, and executor
+- [x] 01-03-PLAN.md — Wire exec subcommand, end-to-end validation
 
 ---
 
