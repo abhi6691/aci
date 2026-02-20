@@ -5,23 +5,23 @@
 See: .planning/PROJECT.md (updated 2026-02-20)
 
 **Core value:** Typing a command into ci-shell and seeing the output should feel identical to typing it into a local terminal. Zero ceremony between "I want to run something" and running it.
-**Current focus:** v1.0 milestone complete -- planning next milestone
+**Current focus:** Phase 5 - Polish, Error Handling & Distribution
 
 ## Current Position
 
-Phase: N/A (between milestones)
-Plan: N/A
-Status: v1.0 MVP shipped, ready for next milestone
-Last activity: 2026-02-20 -- v1.0 milestone archived
+Phase: 5 of 5 (Polish, Error Handling & Distribution)
+Plan: 1 of 3 complete -- executing plan 2
+Status: 05-01 complete (retry + error classification)
+Last activity: 2026-02-20 -- Completed 05-01-PLAN.md
 
-Progress: v1.0 complete (4 phases, 13 plans, 201 tests)
+Progress: [█████████████████░░░] 87%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 13
-- Average duration: 4.0 min
-- Total execution time: 0.87 hours
+- Total plans completed: 14
+- Average duration: 4.1 min
+- Total execution time: 0.97 hours
 
 **By Phase:**
 
@@ -31,9 +31,10 @@ Progress: v1.0 complete (4 phases, 13 plans, 201 tests)
 | 02 | 3 | 10 min | 3.3 min |
 | 03 | 4 | 18 min | 4.5 min |
 | 04 | 3 | 12 min | 4.0 min |
+| 05 | 1 | 6 min | 6.0 min |
 
 **Recent Trend:**
-- Last 5 plans: 03-04 (5 min), 04-01 (4 min), 04-02 (4 min), 04-03 (4 min)
+- Last 5 plans: 04-01 (4 min), 04-02 (4 min), 04-03 (4 min), 05-01 (6 min)
 - Trend: Stable
 
 *Updated after each plan completion*
@@ -42,8 +43,12 @@ Progress: v1.0 complete (4 phases, 13 plans, 201 tests)
 
 ### Decisions
 
-All v1.0 decisions logged in PROJECT.md Key Decisions table.
-No active decisions -- between milestones.
+Decisions are logged in PROJECT.md Key Decisions table.
+Recent decisions affecting current work (from Phase 5):
+
+- CIShellError extends RuntimeError (not Exception) for backward compat with 20+ existing handlers
+- Retryable errors re-raised past inner try/except to reach retry decorator
+- _is_retryable static helper extracts duplicate retry-check logic
 
 ### Pending Todos
 
@@ -51,17 +56,13 @@ None.
 
 ### Blockers/Concerns
 
-**Deferred from v1.0 to v1.1:**
-- ERR-01: Session expiry detection mid-command, mid-file-transfer edge cases
-- ERR-02: Actionable credential error messages
-- ERR-03: Retry with exponential backoff for throttling (429)
-- ERR-04: Network error handling with clear messages
-
-**Other considerations:**
-- PyPI name availability for ci-shell
+**Phase 5 Remaining:**
+- Session expiry detection mid-command, mid-file-transfer edge cases (05-02)
+- PyPI name availability for ci-shell (05-03)
+- ~~Retry with exponential backoff for throttling (429)~~ (done in 05-01)
 
 ## Session Continuity
 
-Last session: 2026-02-20 (v1.0 milestone complete)
-Stopped at: Milestone v1.0 archived, ready for /gsd:new-milestone
-Resume file: None
+Last session: 2026-02-20 (Phase 5 execution)
+Stopped at: Completed 05-01-PLAN.md
+Resume file: .planning/phases/05-polish-error-handling-distribution/05-CONTEXT.md
