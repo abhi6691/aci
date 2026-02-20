@@ -12,6 +12,7 @@ from .agentcore import AgentCoreClient
 from .client import AWSClient
 from .config import ConfigManager, get_config_dir
 from .executor import Executor
+from .repl import InteractiveShell
 from .session import SessionManager
 
 
@@ -75,7 +76,7 @@ def _format_relative_time(iso_str: str) -> str:
     return f"{days}d ago"
 
 
-@click.group()
+@click.group(invoke_without_command=True)
 @click.version_option(version=__version__)
 @click.option("--ci-id", default=None, help="Code Interpreter ID")
 @click.option("--region", default=None, help="AWS region")
@@ -108,6 +109,52 @@ def main(
         click.echo(f"Configuration error: {e}", err=True)
         ctx.exit(1)
     ctx.obj["config"] = cfg
+
+    # No subcommand → launch interactive shell
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(shell_command)
+
+
+@main.command(name="shell")
+@click.option("--new", "force_new", is_flag=True, help="Force create new session")
+@click.pass_context
+def shell_command(ctx: click.Context, force_new: bool = False) -> None:
+    """Launch interactive shell (default when no subcommand given)."""
+    cfg = ctx.obj["config"]
+
+    # Validate ci_id is set
+    if not cfg.ci_id:
+        click.echo(
+            "Error: Code Interpreter ID not configured.\n"
+            "\n"
+            "Set via one of:\n"
+            "  --ci-id flag:           ci-shell --ci-id CI_ID\n"
+            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
+            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
+            err=True,
+        )
+        sys.exit(1)
+
+    try:
+        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        mgr = _get_session_manager(ctx, agentcore_client=agentcore)
+        session, created = mgr.get_or_create(force_new=force_new)
+
+        if created:
+            click.echo(f"Creating session {session.name}...", err=True)
+
+        shell = InteractiveShell(
+            client=agentcore,
+            session_name=session.name,
+            session_id=session.session_id,
+            region=cfg.region,
+            config_dir=get_config_dir(),
+            expires_at=session.expires_at,
+        )
+        shell.run()
+    except RuntimeError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(2)
 
 
 @main.command(name="exec")
