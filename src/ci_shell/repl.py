@@ -15,6 +15,7 @@ from prompt_toolkit.styles import Style
 import shlex
 
 from .agentcore import AgentCoreClient, CommandResult
+from .errors import CIShellError, SessionExpiredError, CredentialError, NetworkError
 from .file_transfer import FileTransferManager
 from .multiline import is_incomplete
 from .output import OutputFormatter
@@ -82,6 +83,22 @@ class InteractiveShell:
         parts.append(("", "> "))
         return FormattedText(parts)
 
+    def _recover_session(self) -> None:
+        """Auto-create a new session when the current one has expired.
+
+        Creates a new session via the AgentCoreClient, updates internal
+        session state and the FileTransferManager. Prints status to stderr
+        so the user knows recovery happened.
+
+        Raises:
+            CIShellError: If session creation itself fails.
+        """
+        click.echo("Session expired. Creating new session...", err=True)
+        new_session_id = self._client.start_session(self._session_name)
+        self._session_id = new_session_id
+        self._transfer = FileTransferManager(self._client, new_session_id)
+        click.echo(f"New session created: {self._session_name}", err=True)
+
     def run(self) -> None:
         """Run the REPL loop until exit.
 
@@ -136,6 +153,10 @@ class InteractiveShell:
                 continue  # Ctrl+C clears current input
             except EOFError:
                 break  # Ctrl+D exits shell
+            except CIShellError as e:
+                click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            except Exception as e:
+                click.echo(click.style(f"Unexpected error: {e}", fg="red"), err=True)
 
         click.echo("\nSession suspended. Run 'ci-shell' to reconnect.", err=True)
 
@@ -194,6 +215,9 @@ class InteractiveShell:
     def _execute_shell_command(self, command: str) -> None:
         """Execute a shell command via executeCommand.
 
+        Auto-recovers from session expiry by creating a new session
+        and retrying the command once.
+
         Args:
             command: Shell command string.
         """
@@ -203,12 +227,29 @@ class InteractiveShell:
             )
             self._formatter.display_result(result)
             self._last_exit_code = result.exit_code if result.exit_code is not None else 0
+        except SessionExpiredError:
+            self._recover_session()
+            try:
+                result = self._client.execute_command(
+                    self._session_id, command
+                )
+                self._formatter.display_result(result)
+                self._last_exit_code = result.exit_code if result.exit_code is not None else 0
+            except CIShellError as e:
+                click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+                self._last_exit_code = e.exit_code
+        except CIShellError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = e.exit_code
         except RuntimeError as e:
             click.echo(click.style(f"Error: {e}", fg="red"), err=True)
             self._last_exit_code = 1
 
     def _execute_code(self, code: str) -> None:
         """Execute Python code via executeCode.
+
+        Auto-recovers from session expiry by creating a new session
+        and retrying the code execution once.
 
         Args:
             code: Python code string.
@@ -217,6 +258,18 @@ class InteractiveShell:
             result = self._client.execute_code(self._session_id, code)
             self._formatter.display_result(result)
             self._last_exit_code = 0 if not result.is_error else 1
+        except SessionExpiredError:
+            self._recover_session()
+            try:
+                result = self._client.execute_code(self._session_id, code)
+                self._formatter.display_result(result)
+                self._last_exit_code = 0 if not result.is_error else 1
+            except CIShellError as e:
+                click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+                self._last_exit_code = e.exit_code
+        except CIShellError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = e.exit_code
         except RuntimeError as e:
             click.echo(click.style(f"Error: {e}", fg="red"), err=True)
             self._last_exit_code = 1
@@ -225,12 +278,25 @@ class InteractiveShell:
         """Execute a long-running command with async polling and spinner.
 
         Uses startCommandExecution + getTask polling. Ctrl+C cancels via stopTask.
+        Auto-recovers from session expiry during command start.
 
         Args:
             command: Shell command string.
         """
         try:
             task_id = self._client.start_async_command(self._session_id, command)
+        except SessionExpiredError:
+            self._recover_session()
+            try:
+                task_id = self._client.start_async_command(self._session_id, command)
+            except CIShellError as e:
+                click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+                self._last_exit_code = e.exit_code
+                return
+        except CIShellError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = e.exit_code
+            return
         except RuntimeError as e:
             click.echo(click.style(f"Error: {e}", fg="red"), err=True)
             self._last_exit_code = 1
@@ -257,7 +323,7 @@ class InteractiveShell:
             sys.stderr.flush()
             try:
                 self._client.stop_task(self._session_id, task_id)
-            except RuntimeError:
+            except (CIShellError, RuntimeError):
                 pass  # Best-effort cancellation
             self._formatter.display_cancelled()
             self._last_exit_code = 130  # Standard SIGINT exit code
@@ -290,7 +356,11 @@ class InteractiveShell:
             # Handle glob patterns
             is_glob = any(c in local_str for c in "*?[")
             if is_glob:
-                results = self._transfer.upload_glob(local_str, remote_path)
+                try:
+                    results = self._transfer.upload_glob(local_str, remote_path)
+                except SessionExpiredError:
+                    self._recover_session()
+                    results = self._transfer.upload_glob(local_str, remote_path)
                 if not results:
                     click.echo(f"No files match pattern: {local_str}", err=True)
                     self._last_exit_code = 1
@@ -338,7 +408,11 @@ class InteractiveShell:
                     f"Uploading {local_path.name} ({self._format_size(size)})...",
                     err=True,
                 )
-                result = self._transfer.upload(local_path, remote_path)
+                try:
+                    result = self._transfer.upload(local_path, remote_path)
+                except SessionExpiredError:
+                    self._recover_session()
+                    result = self._transfer.upload(local_path, remote_path)
                 if result.success:
                     click.echo(
                         f"  {result.path} -> {result.remote_path} "
@@ -353,6 +427,9 @@ class InteractiveShell:
                     )
                 self._last_exit_code = 0 if result.success else 1
 
+        except CIShellError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = e.exit_code
         except (ValueError, FileNotFoundError) as e:
             click.echo(click.style(f"Error: {e}", fg="red"), err=True)
             self._last_exit_code = 1
@@ -394,7 +471,11 @@ class InteractiveShell:
                     return
 
             click.echo(f"Downloading {remote_path}...", err=True)
-            result = self._transfer.download(remote_path, local_path)
+            try:
+                result = self._transfer.download(remote_path, local_path)
+            except SessionExpiredError:
+                self._recover_session()
+                result = self._transfer.download(remote_path, local_path)
             if result.success:
                 click.echo(
                     f"  {result.path} -> {result.remote_path} "
@@ -408,6 +489,9 @@ class InteractiveShell:
                 )
             self._last_exit_code = 0 if result.success else 1
 
+        except CIShellError as e:
+            click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+            self._last_exit_code = e.exit_code
         except RuntimeError as e:
             click.echo(click.style(f"Error: {e}", fg="red"), err=True)
             self._last_exit_code = 1
