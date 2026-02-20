@@ -20,9 +20,13 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 
 ### Active
 
-- [ ] Interactive shell with command prompt, stdout/stderr output, and command history
-- [ ] Push local files into Code Interpreter environment (like scp upload)
-- [ ] Pull files from Code Interpreter to local machine (like scp download)
+None — all v1.0 requirements validated.
+
+### Validated (continued)
+
+- Interactive shell with command prompt, stdout/stderr output, and command history — Phase 3
+- Push local files into Code Interpreter environment (upload) — Phase 4
+- Pull files from Code Interpreter to local machine (download) — Phase 4
 
 ### Out of Scope
 
@@ -64,6 +68,12 @@ Typing a command into ci-shell and seeing the output should feel identical to ty
 | Atomic file writes for session state | tempfile + os.replace prevents corruption | Shipped — Phase 2 |
 | exec auto-resumes most recent session | Zero ceremony for common case | Shipped — Phase 2 |
 | Session status messages to stderr | Avoids polluting piped stdout | Shipped — Phase 2 |
+| AgentCoreClient for direct tool invocation | invoke_code_interpreter replaces invoke_inline_agent — no LLM in execution loop | Shipped — Phase 3 |
+| prompt_toolkit with FileHistory | Persistent history, Ctrl+R, auto-suggest, styled prompt | Shipped — Phase 3 |
+| FileTransferManager as orchestration layer | Separates file transfer logic from UI (CLI/REPL) | Shipped — Phase 4 |
+| Binary upload via base64 + CI-side decode | writeFiles accepts text only; base64 pipeline handles binary transparently | Shipped — Phase 4 |
+| 75MB upload limit (100MB API - 33% base64 overhead) | Conservative limit prevents API payload errors | Shipped — Phase 4 |
+| upload/download naming (not push/pull) | Clearer intent, consistent with scp mental model | Shipped — Phase 4 |
 
 ---
-*Last updated: 2026-02-19 after Phase 2*
+*Last updated: 2026-02-19 after Phase 4*
