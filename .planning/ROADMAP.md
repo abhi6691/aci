@@ -166,7 +166,7 @@ Plans:
 
 **Research Flag:** MEDIUM — completed, see 04-RESEARCH.md
 
-**Plans:** 3 plans
+**Plans:** 3/3 plans complete
 
 Plans:
 - [x] 04-01-PLAN.md — FileTransferManager + AgentCoreClient file methods (core logic)
@@ -216,7 +216,7 @@ Plans:
 | Phase 2 | SESS-01, SESS-02, SESS-03, SESS-04, SESS-05, SESS-06, SESS-07 | 7 |
 | Phase 3 | EXEC-01, EXEC-02, EXEC-03, EXEC-04, EXEC-05, SHELL-01, SHELL-02, SHELL-03, SHELL-04, SHELL-05, SHELL-06 | 11 |
 | Phase 4 | FILE-01, FILE-02, FILE-03, FILE-04 | 4 |
-| Phase 5 | ERR-01, ERR-02, ERR-03, ERR-04 | 4 |
+| Complete    | 2026-02-20 | 4 |
 | **Total** | | **31** |
 
 **Unmapped v1 requirements:** 0

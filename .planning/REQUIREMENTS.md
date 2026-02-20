@@ -42,10 +42,10 @@
 
 ### File Operations
 
-- [ ] **FILE-01**: User can upload a local file to the Code Interpreter environment
-- [ ] **FILE-02**: User can download a file from the Code Interpreter environment to local machine
-- [ ] **FILE-03**: File transfers show progress indication
-- [ ] **FILE-04**: File size limits are validated before upload (with clear error message)
+- [x] **FILE-01**: User can upload a local file to the Code Interpreter environment
+- [x] **FILE-02**: User can download a file from the Code Interpreter environment to local machine
+- [x] **FILE-03**: File transfers show progress indication
+- [x] **FILE-04**: File size limits are validated before upload (with clear error message)
 
 ### Error Handling
 
@@ -116,10 +116,10 @@
 | SHELL-04 | Phase 3 | Pending |
 | SHELL-05 | Phase 3 | Pending |
 | SHELL-06 | Phase 3 | Pending |
-| FILE-01 | Phase 4 | Pending |
-| FILE-02 | Phase 4 | Pending |
-| FILE-03 | Phase 4 | Pending |
-| FILE-04 | Phase 4 | Pending |
+| FILE-01 | Phase 4 | Complete |
+| FILE-02 | Phase 4 | Complete |
+| FILE-03 | Phase 4 | Complete |
+| FILE-04 | Phase 4 | Complete |
 | ERR-01 | Phase 5 | Pending |
 | ERR-02 | Phase 5 | Pending |
 | ERR-03 | Phase 5 | Pending |
