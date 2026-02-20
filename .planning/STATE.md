@@ -20,17 +20,17 @@ Progress: [████████░░░░░░░░░░░░] 20%
 
 **Velocity:**
 - Total plans completed: 3
-- Average duration: 3.7 min
-- Total execution time: 0.18 hours
+- Average duration: 4.3 min
+- Total execution time: 0.22 hours
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| 01 | 3 | 11 min | 3.7 min |
+| 01 | 3 | 13 min | 4.3 min |
 
 **Recent Trend:**
-- Last 5 plans: 01-01 (4 min), 01-02 (3 min), 01-03 (4 min)
+- Last 5 plans: 01-01 (4 min), 01-02 (3 min), 01-03 (6 min)
 - Trend: Stable
 
 *Updated after each plan completion*
@@ -55,6 +55,8 @@ Recent decisions affecting current work:
 - UUID4 session IDs for proof-of-concept exec (proper session management in Phase 2) (01-03)
 - Exit code strategy: 0=success, 1=execution error, 2=system/auth error (01-03)
 - Agent text as fallback output when no direct code output present (01-03)
+- ci-id NOT required by invoke_inline_agent API -- Code Interpreter provisioned via action group signature (01-03)
+- Click CliRunner with tmp_path config isolation for CLI integration testing (01-03)
 
 ### Phase 1 Plans (ALL COMPLETE)
 
