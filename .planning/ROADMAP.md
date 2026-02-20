@@ -126,10 +126,10 @@ Plans:
 **Plans:** 4 plans
 
 Plans:
-- [ ] 03-01-PLAN.md — API refactor: bedrock-agentcore client, session management, exec wiring
-- [ ] 03-02-PLAN.md — Output formatting (stdout/stderr/timeout coloring) + multi-line input detection
-- [ ] 03-03-PLAN.md — Interactive REPL with prompt_toolkit, command routing, async polling
-- [ ] 03-04-PLAN.md — Tests for AgentCoreClient, OutputFormatter, multi-line, REPL routing
+- [x] 03-01-PLAN.md — API refactor: bedrock-agentcore client, session management, exec wiring
+- [x] 03-02-PLAN.md — Output formatting (stdout/stderr/timeout coloring) + multi-line input detection
+- [x] 03-03-PLAN.md — Interactive REPL with prompt_toolkit, command routing, async polling
+- [x] 03-04-PLAN.md — Tests for AgentCoreClient, OutputFormatter, multi-line, REPL routing
 
 ---
 
