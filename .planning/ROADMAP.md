@@ -36,6 +36,12 @@
 
 **Research Flag:** HIGH — API discovery is the primary objective of this phase
 
+**Plans:** 2 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Package structure + ConfigManager with 3-layer precedence
+- [ ] 01-02-PLAN.md — AWS client, API discovery, and exec subcommand
+
 ---
 
 ### Phase 2: Session Lifecycle
