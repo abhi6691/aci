@@ -9,9 +9,9 @@ from unittest.mock import MagicMock, patch, PropertyMock
 import pytest
 from click.testing import CliRunner
 
-from ci_shell.agentcore import AgentCoreClient, CommandResult
-from ci_shell.cli import main
-from ci_shell.errors import (
+from aci.agentcore import AgentCoreClient, CommandResult
+from aci.cli import main
+from aci.errors import (
     CIShellError,
     CredentialError,
     NetworkError,
@@ -28,7 +28,7 @@ def runner():
 @pytest.fixture
 def mock_config(tmp_path, monkeypatch):
     """Provide a valid config file with ci_id set."""
-    config_dir = tmp_path / "ci-shell"
+    config_dir = tmp_path / "aci"
     config_dir.mkdir()
     config_file = config_dir / "config.json"
     config_file.write_text('{"ci_id": "test-ci", "region": "us-west-2", "profile": "test"}')
@@ -46,10 +46,10 @@ def _mock_session():
 
 
 class TestExecErrorRecovery:
-    """Tests for 'ci-shell exec' error handling."""
+    """Tests for 'aci exec' error handling."""
 
-    @patch("ci_shell.cli.InteractiveShell")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.InteractiveShell")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_exec_credential_error(
         self, mock_client_prop, mock_session_cls, mock_shell, runner, mock_config
@@ -72,8 +72,8 @@ class TestExecErrorRecovery:
         assert result.exit_code == 2
         assert "aws configure" in result.output.lower() or "Error" in result.output
 
-    @patch("ci_shell.cli.InteractiveShell")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.InteractiveShell")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_exec_network_error(
         self, mock_client_prop, mock_session_cls, mock_shell, runner, mock_config
@@ -98,10 +98,10 @@ class TestExecErrorRecovery:
 
 
 class TestUploadErrorRecovery:
-    """Tests for 'ci-shell upload' error handling."""
+    """Tests for 'aci upload' error handling."""
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_upload_file_not_found(
         self, mock_client_prop, mock_session_cls, mock_transfer_cls, runner, mock_config
@@ -122,8 +122,8 @@ class TestUploadErrorRecovery:
         assert result.exit_code == 1
         assert "not found" in result.output.lower() or "Error" in result.output.lower()
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_upload_api_error(
         self, mock_client_prop, mock_session_cls, mock_transfer_cls, runner, mock_config, tmp_path
@@ -153,10 +153,10 @@ class TestUploadErrorRecovery:
 
 
 class TestDownloadErrorRecovery:
-    """Tests for 'ci-shell download' error handling."""
+    """Tests for 'aci download' error handling."""
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_download_api_error(
         self, mock_client_prop, mock_session_cls, mock_transfer_cls, runner, mock_config, tmp_path
@@ -184,8 +184,8 @@ class TestDownloadErrorRecovery:
 class TestExitCodes:
     """Tests for correct exit codes across different error types."""
 
-    @patch("ci_shell.cli.InteractiveShell")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.InteractiveShell")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_exit_code_1_on_command_error(
         self, mock_client_prop, mock_session_cls, mock_shell, runner, mock_config
@@ -219,8 +219,8 @@ class TestExitCodes:
 
         assert result.exit_code == 1
 
-    @patch("ci_shell.cli.InteractiveShell")
-    @patch("ci_shell.cli.SessionManager")
+    @patch("aci.cli.InteractiveShell")
+    @patch("aci.cli.SessionManager")
     @patch.object(AgentCoreClient, "client", new_callable=PropertyMock)
     def test_cli_exit_code_2_on_system_error(
         self, mock_client_prop, mock_session_cls, mock_shell, runner, mock_config
@@ -245,7 +245,7 @@ class TestExitCodes:
     def test_cli_exit_code_0_on_success(self, runner, mock_config):
         """Successful exec returns exit code 0."""
         with patch.object(AgentCoreClient, "client", new_callable=PropertyMock) as mock_client_prop, \
-             patch("ci_shell.cli.SessionManager") as mock_session_cls:
+             patch("aci.cli.SessionManager") as mock_session_cls:
 
             mock_boto = MagicMock()
             mock_client_prop.return_value = mock_boto

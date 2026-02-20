@@ -10,7 +10,7 @@ from botocore.exceptions import (
     ReadTimeoutError,
 )
 
-from ci_shell.errors import (
+from aci.errors import (
     AccessDeniedError,
     CIShellError,
     CredentialError,
@@ -147,7 +147,7 @@ class TestErrorMessages:
         error = AccessDeniedError()
         assert error.exit_code == 2
 
-    def test_ci_shell_error_default_exit_code(self):
+    def test_aci_error_default_exit_code(self):
         """CIShellError defaults to exit_code=2."""
         error = CIShellError("test")
         assert error.exit_code == 2
@@ -164,7 +164,7 @@ class TestErrorHierarchy:
         assert issubclass(NetworkError, RuntimeError)
         assert issubclass(AccessDeniedError, RuntimeError)
 
-    def test_session_expired_is_ci_shell_error(self):
+    def test_session_expired_is_aci_error(self):
         """SessionExpiredError is a subclass of CIShellError."""
         assert issubclass(SessionExpiredError, CIShellError)
 

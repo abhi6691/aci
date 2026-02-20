@@ -1,4 +1,4 @@
-"""Click CLI entry point for ci-shell."""
+"""Click CLI entry point for aci."""
 
 import sys
 from datetime import datetime, timezone
@@ -16,6 +16,14 @@ from .executor import Executor
 from .file_transfer import FileTransferManager, TransferResult
 from .repl import InteractiveShell
 from .session import SessionManager
+
+
+def _make_client(cfg: ConfigManager) -> AgentCoreClient:
+    """Create an AgentCoreClient from config, passing ci_id as identifier if set."""
+    kwargs = dict(region=cfg.region, profile=cfg.profile, endpoint_url=cfg.endpoint_url)
+    if cfg.ci_id:
+        kwargs["ci_identifier"] = cfg.ci_id
+    return AgentCoreClient(**kwargs)
 
 
 def _get_session_manager(ctx: click.Context, agentcore_client=None) -> SessionManager:
@@ -124,7 +132,7 @@ def main(
     profile: Optional[str],
     config_path: Optional[Path],
 ) -> None:
-    """CI Shell - Interactive shell for AWS Code Interpreter"""
+    """ACI - Interactive shell for AWS Code Interpreter"""
     ctx.ensure_object(dict)
     try:
         cfg = ConfigManager(
@@ -150,21 +158,8 @@ def shell_command(ctx: click.Context, force_new: bool = False) -> None:
     """Launch interactive shell (default when no subcommand given)."""
     cfg = ctx.obj["config"]
 
-    # Validate ci_id is set
-    if not cfg.ci_id:
-        click.echo(
-            "Error: Code Interpreter ID not configured.\n"
-            "\n"
-            "Set via one of:\n"
-            "  --ci-id flag:           ci-shell --ci-id CI_ID\n"
-            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
-            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
-            err=True,
-        )
-        sys.exit(1)
-
     try:
-        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        agentcore = _make_client(cfg)
         mgr = _get_session_manager(ctx, agentcore_client=agentcore)
         session, created = mgr.get_or_create(force_new=force_new)
 
@@ -178,6 +173,7 @@ def shell_command(ctx: click.Context, force_new: bool = False) -> None:
             region=cfg.region,
             config_dir=get_config_dir(),
             expires_at=session.expires_at,
+            session_manager=mgr,
         )
         shell.run()
     except CIShellError as e:
@@ -196,22 +192,9 @@ def exec_command(ctx: click.Context, command: str, force_new: bool) -> None:
     """Execute a command on Code Interpreter."""
     cfg = ctx.obj["config"]
 
-    # Validate ci_id is set
-    if not cfg.ci_id:
-        click.echo(
-            "Error: Code Interpreter ID not configured.\n"
-            "\n"
-            "Set via one of:\n"
-            "  --ci-id flag:           ci-shell --ci-id CI_ID exec '...'\n"
-            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
-            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
-            err=True,
-        )
-        sys.exit(1)
-
     try:
         # Create AgentCore client and session manager
-        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        agentcore = _make_client(cfg)
         mgr = _get_session_manager(ctx, agentcore_client=agentcore)
         session, created = mgr.get_or_create(force_new=force_new)
         if created:
@@ -285,11 +268,12 @@ def resume(ctx: click.Context, name: Optional[str]) -> None:
         session = mgr.get_most_recent()
         if session is None:
             click.echo(
-                "Error: No active sessions. Run 'ci-shell start' to create one.",
+                "Error: No active sessions. Run 'aci start' to create one.",
                 err=True,
             )
             sys.exit(1)
 
+    mgr.touch(session)
     click.echo(f"Resuming session '{session.name}' (ID: {session.session_id[:8]})")
 
 
@@ -428,20 +412,8 @@ def upload(
     """
     cfg = ctx.obj["config"]
 
-    if not cfg.ci_id:
-        click.echo(
-            "Error: Code Interpreter ID not configured.\n"
-            "\n"
-            "Set via one of:\n"
-            "  --ci-id flag:           ci-shell --ci-id CI_ID upload ...\n"
-            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
-            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
-            err=True,
-        )
-        sys.exit(1)
-
     try:
-        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        agentcore = _make_client(cfg)
         mgr = _get_session_manager(ctx, agentcore_client=agentcore)
         session, created = mgr.get_or_create()
         if created:
@@ -522,20 +494,8 @@ def download(
     """
     cfg = ctx.obj["config"]
 
-    if not cfg.ci_id:
-        click.echo(
-            "Error: Code Interpreter ID not configured.\n"
-            "\n"
-            "Set via one of:\n"
-            "  --ci-id flag:           ci-shell --ci-id CI_ID download ...\n"
-            "  Environment variable:   export CI_SHELL_CI_ID=CI_ID\n"
-            '  Config file:            ~/.config/ci-shell/config.json -> {"ci_id": "CI_ID"}',
-            err=True,
-        )
-        sys.exit(1)
-
     try:
-        agentcore = AgentCoreClient(region=cfg.region, profile=cfg.profile)
+        agentcore = _make_client(cfg)
         mgr = _get_session_manager(ctx, agentcore_client=agentcore)
         session, created = mgr.get_or_create()
         if created:
@@ -582,7 +542,7 @@ def download(
 def info(ctx: click.Context) -> None:
     """Show current configuration and credential status."""
     cfg = ctx.obj["config"]
-    click.echo(f"CI Shell v{__version__}")
+    click.echo(f"ACI v{__version__}")
     click.echo(f"Code Interpreter: {cfg.ci_id or '(not set)'}")
     click.echo(f"Region: {cfg.region}")
     click.echo(f"Profile: {cfg.profile}")

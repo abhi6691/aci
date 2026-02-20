@@ -57,10 +57,12 @@ class AgentCoreClient:
         region: str,
         profile: str,
         ci_identifier: str = "aws.codeinterpreter.v1",
+        endpoint_url: Optional[str] = None,
     ) -> None:
         self.region = region
         self.profile = profile
         self.ci_identifier = ci_identifier
+        self.endpoint_url = endpoint_url
         self._client = None
 
     @property
@@ -80,7 +82,7 @@ class AgentCoreClient:
                 self._client = session.client(
                     "bedrock-agentcore",
                     config=config,
-                    endpoint_url=f"https://bedrock-agentcore.{self.region}.amazonaws.com",
+                    endpoint_url=self.endpoint_url or f"https://bedrock-agentcore.{self.region}.amazonaws.com",
                 )
             except ProfileNotFound as e:
                 raise CredentialError(

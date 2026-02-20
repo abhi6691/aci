@@ -1,4 +1,4 @@
-"""Interactive REPL for ci-shell with prompt_toolkit, command routing, and async polling."""
+"""Interactive REPL for aci with prompt_toolkit, command routing, and async polling."""
 
 import itertools
 import sys
@@ -14,15 +14,20 @@ from prompt_toolkit.styles import Style
 
 import shlex
 
+from typing import TYPE_CHECKING
+
 from .agentcore import AgentCoreClient, CommandResult
 from .errors import CIShellError, SessionExpiredError, CredentialError, NetworkError
 from .file_transfer import FileTransferManager
 from .multiline import is_incomplete
 from .output import OutputFormatter
 
+if TYPE_CHECKING:
+    from .session import SessionManager
+
 
 class InteractiveShell:
-    """Interactive REPL for ci-shell with command routing and session management.
+    """Interactive REPL for aci with command routing and session management.
 
     Provides a terminal-like experience with:
     - Shell commands via executeCommand (default mode)
@@ -41,12 +46,14 @@ class InteractiveShell:
         region: str,
         config_dir: Path,
         expires_at: str,
+        session_manager: "SessionManager | None" = None,
     ) -> None:
         self._client = client
         self._session_name = session_name
         self._session_id = session_id
         self._region = region
         self._expires_at = expires_at
+        self._session_mgr = session_manager
         self._last_exit_code = 0
         self._python_mode = False
         self._formatter = OutputFormatter(verbose=False)
@@ -74,7 +81,7 @@ class InteractiveShell:
     def _get_prompt(self) -> FormattedText:
         """Generate the prompt with session name and optional mode indicator."""
         parts = [
-            ("class:prompt", "ci-shell"),
+            ("class:prompt", "aci"),
             ("class:colon", ":"),
             ("class:session", self._session_name),
         ]
@@ -87,8 +94,9 @@ class InteractiveShell:
         """Auto-create a new session when the current one has expired.
 
         Creates a new session via the AgentCoreClient, updates internal
-        session state and the FileTransferManager. Prints status to stderr
-        so the user knows recovery happened.
+        session state and the FileTransferManager. When a SessionManager
+        is available, persists the new session ID to disk so subsequent
+        restarts don't hit the expired session again.
 
         Raises:
             CIShellError: If session creation itself fails.
@@ -97,6 +105,14 @@ class InteractiveShell:
         new_session_id = self._client.start_session(self._session_name)
         self._session_id = new_session_id
         self._transfer = FileTransferManager(self._client, new_session_id)
+
+        # Persist the new session ID to disk so restarts pick it up
+        if self._session_mgr is not None:
+            try:
+                self._session_mgr.replace_session(self._session_name, new_session_id)
+            except ValueError:
+                pass  # Session not in local store; non-fatal
+
         click.echo(f"New session created: {self._session_name}", err=True)
 
     def run(self) -> None:
@@ -158,7 +174,7 @@ class InteractiveShell:
             except Exception as e:
                 click.echo(click.style(f"Unexpected error: {e}", fg="red"), err=True)
 
-        click.echo("\nSession suspended. Run 'ci-shell' to reconnect.", err=True)
+        click.echo("\nSession suspended. Run 'aci' to reconnect.", err=True)
 
     def _handle_input(self, text: str) -> None:
         """Route input to the appropriate handler.

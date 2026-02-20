@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ci_shell.agentcore import CommandResult
-from ci_shell.file_transfer import (
+from aci.agentcore import CommandResult
+from aci.file_transfer import (
     FileTransferManager,
     TransferResult,
     MAX_GLOB_FILES,

@@ -5,8 +5,8 @@ from unittest.mock import MagicMock, patch, PropertyMock
 import pytest
 from botocore.exceptions import ClientError
 
-from ci_shell.agentcore import AgentCoreClient, CommandResult
-from ci_shell.errors import (
+from aci.agentcore import AgentCoreClient, CommandResult
+from aci.errors import (
     AccessDeniedError,
     CIShellError,
     CredentialError,

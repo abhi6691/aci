@@ -2,7 +2,7 @@
 
 import pytest
 
-from ci_shell.multiline import is_incomplete, get_continuation_prompt
+from aci.multiline import is_incomplete, get_continuation_prompt
 
 
 class TestIsIncomplete:
@@ -163,6 +163,6 @@ class TestGetContinuationPrompt:
 
     def test_width_matches_prompt(self):
         """Width matches typical prompt length."""
-        prompt_width = len("ci-shell:name> ")
+        prompt_width = len("aci:name> ")
         result = get_continuation_prompt(prompt_width)
         assert len(result) == prompt_width

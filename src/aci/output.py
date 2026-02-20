@@ -57,7 +57,7 @@ class OutputFormatter:
     ) -> None:
         """Display a one-line welcome message with session info."""
         click.echo(
-            f"ci-shell:{session_name} ({region}) -- expires in {expires_in}"
+            f"aci:{session_name} ({region}) -- expires in {expires_in}"
         )
 
     def display_cancelled(self) -> None:

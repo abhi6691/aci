@@ -219,6 +219,45 @@ class SessionManager:
         active = self.list_active()
         return active[0] if active else None
 
+    def touch(self, session: SessionRecord) -> None:
+        """Refresh last_used_at timestamp for a session.
+
+        Only updates last_used_at. The expires_at is set once at creation
+        (or recovery) to reflect the server-side TTL, and is not refreshed
+        on reconnect.
+        """
+        session.last_used_at = datetime.now(timezone.utc).isoformat()
+        self._save()
+
+    def replace_session(self, name: str, new_session_id: str) -> SessionRecord:
+        """Replace a session's ID and refresh its expiry (used after session recovery).
+
+        Finds the active session by name, updates its session_id and
+        timestamps, and persists to disk.
+
+        Args:
+            name: Session name to update.
+            new_session_id: The new server-side session ID.
+
+        Returns:
+            The updated SessionRecord.
+
+        Raises:
+            ValueError: If no active session with the given name exists.
+        """
+        session = self.get_by_name(name)
+        if session is None:
+            raise ValueError(f"No active session named '{name}'")
+
+        now = datetime.now(timezone.utc)
+        session.session_id = new_session_id
+        session.last_used_at = now.isoformat()
+        session.expires_at = (
+            now + timedelta(seconds=self.ttl_seconds)
+        ).isoformat()
+        self._save()
+        return session
+
     def get_or_create(
         self, force_new: bool = False
     ) -> tuple[SessionRecord, bool]:
@@ -233,12 +272,7 @@ class SessionManager:
         if not force_new:
             session = self.get_most_recent()
             if session is not None:
-                now = datetime.now(timezone.utc)
-                session.last_used_at = now.isoformat()
-                session.expires_at = (
-                    now + timedelta(seconds=self.ttl_seconds)
-                ).isoformat()
-                self._save()
+                self.touch(session)
                 return session, False
 
         session = self.create()

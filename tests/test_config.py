@@ -5,7 +5,7 @@ import json
 import pytest
 from pathlib import Path
 
-from ci_shell.config import ConfigManager, get_config_dir
+from aci.config import ConfigManager, get_config_dir
 
 
 class TestConfigDefaults:
@@ -74,7 +74,7 @@ class TestEnvVarOverrides:
             "region": "eu-west-1",
         }))
 
-        monkeypatch.setenv("CI_SHELL_CI_ID", "ci-from-env")
+        monkeypatch.setenv("ACI_CI_ID", "ci-from-env")
 
         cfg = ConfigManager(config_path=config_file)
 
@@ -99,7 +99,7 @@ class TestCLIArgOverrides:
         """CLI arguments override environment variables."""
         config_file = tmp_path / "nonexistent" / "config.json"
 
-        monkeypatch.setenv("CI_SHELL_CI_ID", "env-val")
+        monkeypatch.setenv("ACI_CI_ID", "env-val")
 
         cfg = ConfigManager(config_path=config_file, ci_id="cli-val")
 
@@ -114,7 +114,7 @@ class TestCLIArgOverrides:
             "profile": "file-profile",
         }))
 
-        monkeypatch.setenv("CI_SHELL_CI_ID", "ci-from-env")
+        monkeypatch.setenv("ACI_CI_ID", "ci-from-env")
         monkeypatch.setenv("AWS_REGION", "us-east-1")
         monkeypatch.setenv("AWS_PROFILE", "env-profile")
 
@@ -133,7 +133,7 @@ class TestCLIArgOverrides:
         """Passing None as CLI arg preserves the env var / file value (regression test)."""
         config_file = tmp_path / "nonexistent" / "config.json"
 
-        monkeypatch.setenv("CI_SHELL_CI_ID", "env-val")
+        monkeypatch.setenv("ACI_CI_ID", "env-val")
 
         cfg = ConfigManager(config_path=config_file, ci_id=None)
 
@@ -149,5 +149,5 @@ class TestXDGCompliance:
 
         config_dir = get_config_dir()
 
-        assert config_dir == tmp_path / "ci-shell"
+        assert config_dir == tmp_path / "aci"
         assert config_dir.exists()

@@ -15,7 +15,7 @@ from botocore.exceptions import (
 
 
 class CIShellError(RuntimeError):
-    """Base exception for ci-shell with user-facing message and exit code.
+    """Base exception for aci with user-facing message and exit code.
 
     Extends RuntimeError so existing ``except RuntimeError`` handlers
     continue to work without modification.

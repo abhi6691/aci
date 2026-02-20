@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, PropertyMock, patch
 import pytest
 from click.testing import CliRunner
 
-from ci_shell.cli import main
-from ci_shell.file_transfer import TransferResult
-from ci_shell.session import SessionRecord
+from aci.cli import main
+from aci.file_transfer import TransferResult
+from aci.session import SessionRecord
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def runner():
 def isolated_config(tmp_path, monkeypatch):
     """Set XDG_CONFIG_HOME to tmp_path for session isolation."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    config_file = tmp_path / "ci-shell" / "config.json"
+    config_file = tmp_path / "aci" / "config.json"
     return config_file
 
 
@@ -45,26 +45,26 @@ class TestFileOpsHelp:
     """Tests for upload/download visibility in help output."""
 
     def test_upload_shows_in_help(self, runner):
-        """ci-shell --help lists upload subcommand."""
+        """aci --help lists upload subcommand."""
         result = runner.invoke(main, ["--help"])
         assert result.exit_code == 0
         assert "upload" in result.output
 
     def test_download_shows_in_help(self, runner):
-        """ci-shell --help lists download subcommand."""
+        """aci --help lists download subcommand."""
         result = runner.invoke(main, ["--help"])
         assert result.exit_code == 0
         assert "download" in result.output
 
     def test_upload_help(self, runner):
-        """ci-shell upload --help shows arguments and --force flag."""
+        """aci upload --help shows arguments and --force flag."""
         result = runner.invoke(main, ["upload", "--help"])
         assert result.exit_code == 0
         assert "LOCAL_PATH" in result.output
         assert "--force" in result.output
 
     def test_download_help(self, runner):
-        """ci-shell download --help shows arguments and --force flag."""
+        """aci download --help shows arguments and --force flag."""
         result = runner.invoke(main, ["download", "--help"])
         assert result.exit_code == 0
         assert "REMOTE_PATH" in result.output
@@ -77,23 +77,44 @@ class TestFileOpsHelp:
 class TestUploadSubcommand:
     """Tests for the upload subcommand."""
 
-    def test_upload_missing_ci_id(self, runner, tmp_path):
-        """Upload without ci-id shows actionable error."""
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
+    def test_upload_without_ci_id_uses_default(
+        self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
+    ):
+        """Upload without ci-id proceeds using default identifier."""
         config_file = tmp_path / "config.json"
         test_file = tmp_path / "test.txt"
         test_file.write_text("content")
+
+        mgr = MagicMock()
+        mgr.get_or_create.return_value = (mock_session, True)
+        mock_get_mgr.return_value = mgr
+
+        mock_transfer = MagicMock()
+        mock_transfer.upload.return_value = TransferResult(
+            success=True,
+            path=str(test_file),
+            remote_path="test.txt",
+            size=7,
+            is_binary=False,
+        )
+        mock_ft.return_value = mock_transfer
 
         result = runner.invoke(
             main,
             ["--config", str(config_file), "upload", str(test_file)],
         )
 
-        assert result.exit_code != 0
-        assert "Code Interpreter ID not configured" in result.output
+        assert result.exit_code == 0
+        # Should create client without ci_identifier kwarg (uses default)
+        call_kwargs = mock_ac.call_args
+        assert "ci_identifier" not in call_kwargs.kwargs
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_upload_single_file(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -124,9 +145,9 @@ class TestUploadSubcommand:
         assert result.exit_code == 0
         transfer.upload.assert_called_once()
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_upload_with_remote_path(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -167,9 +188,9 @@ class TestUploadSubcommand:
 
         assert result.exit_code != 0
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_upload_shows_size(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -200,9 +221,9 @@ class TestUploadSubcommand:
         # Should show size somewhere in output
         assert "KB" in result.output or "B" in result.output
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_upload_failure(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -240,21 +261,41 @@ class TestUploadSubcommand:
 class TestDownloadSubcommand:
     """Tests for the download subcommand."""
 
-    def test_download_missing_ci_id(self, runner, tmp_path):
-        """Download without ci-id shows actionable error."""
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
+    def test_download_without_ci_id_uses_default(
+        self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
+    ):
+        """Download without ci-id proceeds using default identifier."""
         config_file = tmp_path / "config.json"
+
+        mgr = MagicMock()
+        mgr.get_or_create.return_value = (mock_session, True)
+        mock_get_mgr.return_value = mgr
+
+        mock_transfer = MagicMock()
+        mock_transfer.download.return_value = TransferResult(
+            success=True,
+            path=str(tmp_path / "results.csv"),
+            remote_path="results.csv",
+            size=50,
+            is_binary=False,
+        )
+        mock_ft.return_value = mock_transfer
 
         result = runner.invoke(
             main,
             ["--config", str(config_file), "download", "results.csv"],
         )
 
-        assert result.exit_code != 0
-        assert "Code Interpreter ID not configured" in result.output
+        assert result.exit_code == 0
+        call_kwargs = mock_ac.call_args
+        assert "ci_identifier" not in call_kwargs.kwargs
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_download_file(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -281,9 +322,9 @@ class TestDownloadSubcommand:
         assert result.exit_code == 0
         transfer.download.assert_called_once()
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_download_with_local_path(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -314,9 +355,9 @@ class TestDownloadSubcommand:
         call_args = transfer.download.call_args
         assert str(call_args[0][1]) == str(tmp_path / "output.csv")
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_download_force_flag(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):
@@ -350,9 +391,9 @@ class TestDownloadSubcommand:
         assert result.exit_code == 0
         transfer.download.assert_called_once()
 
-    @patch("ci_shell.cli.FileTransferManager")
-    @patch("ci_shell.cli.AgentCoreClient")
-    @patch("ci_shell.cli._get_session_manager")
+    @patch("aci.cli.FileTransferManager")
+    @patch("aci.cli.AgentCoreClient")
+    @patch("aci.cli._get_session_manager")
     def test_download_failure(
         self, mock_get_mgr, mock_ac, mock_ft, runner, tmp_path, mock_session
     ):

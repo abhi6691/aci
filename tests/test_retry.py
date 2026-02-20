@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 from botocore.exceptions import ClientError
 
-from ci_shell.retry import retry_on_transient, DEFAULT_MAX_RETRIES
+from aci.retry import retry_on_transient, DEFAULT_MAX_RETRIES
 
 
 def make_client_error(code, message="test", status_code=400):
@@ -22,7 +22,7 @@ def make_client_error(code, message="test", status_code=400):
 class TestRetryOnTransient:
     """Tests for retry_on_transient decorator behavior."""
 
-    @patch("ci_shell.retry.time.sleep")
+    @patch("aci.retry.time.sleep")
     def test_no_retry_on_success(self, mock_sleep):
         """Function succeeds first try, called exactly once."""
         mock_fn = MagicMock(return_value="ok")
@@ -34,8 +34,8 @@ class TestRetryOnTransient:
         mock_fn.assert_called_once()
         mock_sleep.assert_not_called()
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_retry_on_throttling(self, mock_echo, mock_sleep):
         """ThrottlingException triggers retries, succeeds on third call."""
         throttle_error = make_client_error("ThrottlingException", status_code=429)
@@ -47,8 +47,8 @@ class TestRetryOnTransient:
         assert result == "success"
         assert mock_fn.call_count == 3
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_retry_on_429_status_code(self, mock_echo, mock_sleep):
         """HTTP 429 status code triggers retry even with non-throttling error code."""
         error_429 = make_client_error("TooManyRequestsException", status_code=429)
@@ -60,8 +60,8 @@ class TestRetryOnTransient:
         assert result == "done"
         assert mock_fn.call_count == 2
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_retry_on_5xx(self, mock_echo, mock_sleep):
         """HTTP 500, 502, 503 all trigger retries."""
         for status in (500, 502, 503):
@@ -74,7 +74,7 @@ class TestRetryOnTransient:
             assert result == "ok", f"HTTP {status} should trigger retry"
             assert mock_fn.call_count == 2
 
-    @patch("ci_shell.retry.time.sleep")
+    @patch("aci.retry.time.sleep")
     def test_no_retry_on_4xx(self, mock_sleep):
         """HTTP 400, 403, 404 are NOT retried (raised immediately)."""
         for status in (400, 403, 404):
@@ -87,8 +87,8 @@ class TestRetryOnTransient:
             mock_fn.assert_called_once()
             mock_sleep.assert_not_called()
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_exhausted_retries_raises(self, mock_echo, mock_sleep):
         """After max retries, the original exception is raised."""
         error = make_client_error("ThrottlingException", status_code=429)
@@ -102,8 +102,8 @@ class TestRetryOnTransient:
         # Initial attempt + 2 retries = 3 calls
         assert mock_fn.call_count == 3
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_exponential_backoff_timing(self, mock_echo, mock_sleep):
         """Verify delays are 1s, 2s, 4s with default base_delay=1.0."""
         error = make_client_error("ThrottlingException", status_code=429)
@@ -116,8 +116,8 @@ class TestRetryOnTransient:
         # 3 retries: delays are base_delay * 2^0, base_delay * 2^1, base_delay * 2^2
         assert mock_sleep.call_args_list == [call(1.0), call(2.0), call(4.0)]
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_retry_stderr_messages(self, mock_echo, mock_sleep):
         """Retry messages show 'Retrying... (attempt X/Y)' on stderr."""
         error = make_client_error("ThrottlingException", status_code=429)
@@ -131,8 +131,8 @@ class TestRetryOnTransient:
         mock_echo.assert_any_call("Retrying... (attempt 2/4)", err=True)
         mock_echo.assert_any_call("Retrying... (attempt 3/4)", err=True)
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_custom_max_retries(self, mock_echo, mock_sleep):
         """Decorator with max_retries=1 retries only once."""
         error = make_client_error("ThrottlingException", status_code=429)
@@ -146,8 +146,8 @@ class TestRetryOnTransient:
         assert mock_fn.call_count == 2
         assert mock_sleep.call_count == 1
 
-    @patch("ci_shell.retry.time.sleep")
-    @patch("ci_shell.retry.click.echo")
+    @patch("aci.retry.time.sleep")
+    @patch("aci.retry.click.echo")
     def test_custom_base_delay(self, mock_echo, mock_sleep):
         """Decorator with base_delay=0.5 uses 0.5s, 1s, 2s."""
         error = make_client_error("ThrottlingException", status_code=429)

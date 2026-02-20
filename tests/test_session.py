@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ci_shell.session import SessionManager, SessionRecord, generate_name
+from aci.session import SessionManager, SessionRecord, generate_name
 
 
 class TestGenerateName:
@@ -39,7 +39,7 @@ class TestGenerateName:
         """Fallback appends digits when all simple names are taken."""
         # Create a massive existing set that includes all simple combos
         # by using a set that contains any name returned by random.choice
-        from ci_shell.session import _ADJECTIVES, _NOUNS
+        from aci.session import _ADJECTIVES, _NOUNS
 
         all_names = {f"{a}-{n}" for a in _ADJECTIVES for n in _NOUNS}
         name = generate_name(existing_names=all_names)
@@ -249,6 +249,30 @@ class TestSessionManager:
         # Reload -- expired session should be gone
         mgr2 = SessionManager(tmp_path, "us-west-2")
         assert len(mgr2.list_active()) == 0
+
+    def test_replace_session_persists_new_id(self, tmp_path):
+        """replace_session updates session_id and persists across reload."""
+        mgr = SessionManager(tmp_path, "us-west-2")
+        session = mgr.create(name="recoverable")
+        old_id = session.session_id
+
+        mgr.replace_session("recoverable", "new-remote-id-abc")
+
+        # In-memory update
+        assert session.session_id == "new-remote-id-abc"
+
+        # Persisted to disk — survives reload
+        mgr2 = SessionManager(tmp_path, "us-west-2")
+        reloaded = mgr2.get_by_name("recoverable")
+        assert reloaded is not None
+        assert reloaded.session_id == "new-remote-id-abc"
+        assert reloaded.session_id != old_id
+
+    def test_replace_session_nonexistent_raises(self, tmp_path):
+        """replace_session raises ValueError for unknown session name."""
+        mgr = SessionManager(tmp_path, "us-west-2")
+        with pytest.raises(ValueError, match="No active session"):
+            mgr.replace_session("ghost", "new-id")
 
     def test_corrupt_file_recovery(self, tmp_path):
         """Corrupt sessions.json triggers recovery (empty list, no crash)."""

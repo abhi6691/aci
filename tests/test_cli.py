@@ -1,11 +1,11 @@
-"""Integration tests for ci-shell CLI commands."""
+"""Integration tests for aci CLI commands."""
 
 from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
 
-from ci_shell.cli import main
+from aci.cli import main
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def isolated_config(tmp_path, monkeypatch):
     Returns the config dir path and a pre-built config file path.
     """
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    config_file = tmp_path / "ci-shell" / "config.json"
+    config_file = tmp_path / "aci" / "config.json"
     return config_file
 
 
@@ -32,20 +32,20 @@ class TestCLIHelp:
     """Tests for --help output and subcommand visibility."""
 
     def test_main_help_shows_subcommands(self, runner):
-        """ci-shell --help lists exec and info subcommands."""
+        """aci --help lists exec and info subcommands."""
         result = runner.invoke(main, ["--help"])
         assert result.exit_code == 0
         assert "exec" in result.output
         assert "info" in result.output
 
     def test_version_flag(self, runner):
-        """ci-shell --version shows version string."""
+        """aci --version shows version string."""
         result = runner.invoke(main, ["--version"])
         assert result.exit_code == 0
         assert "1.0.0" in result.output
 
     def test_exec_help(self, runner):
-        """ci-shell exec --help shows COMMAND argument."""
+        """aci exec --help shows COMMAND argument."""
         result = runner.invoke(main, ["exec", "--help"])
         assert result.exit_code == 0
         assert "COMMAND" in result.output
@@ -54,23 +54,31 @@ class TestCLIHelp:
 class TestExecSubcommand:
     """Tests for the exec subcommand error paths."""
 
-    def test_exec_without_ci_id_shows_actionable_error(self, runner, tmp_path):
-        """exec without ci-id shows error with all configuration methods."""
+    @patch("aci.cli.AgentCoreClient")
+    def test_exec_without_ci_id_uses_default_identifier(self, mock_agentcore_cls, runner, tmp_path):
+        """exec without ci-id uses the default Code Interpreter identifier."""
         config_file = tmp_path / "config.json"
-        result = runner.invoke(main, ["--config", str(config_file), "exec", "print('hi')"])
-        assert result.exit_code != 0
-        assert "Code Interpreter ID not configured" in result.output
-        assert "--ci-id flag" in result.output
-        assert "CI_SHELL_CI_ID" in result.output
-        assert "config.json" in result.output
+        from aci.agentcore import CommandResult
 
-    @patch("ci_shell.cli.AgentCoreClient")
+        mock_result = CommandResult(stdout="hi\n", stderr="", exit_code=0, is_error=False)
+        mock_client = MagicMock()
+        mock_client.execute_command.return_value = mock_result
+        mock_client.start_session.return_value = "sess-123"
+        mock_agentcore_cls.return_value = mock_client
+
+        result = runner.invoke(main, ["--config", str(config_file), "exec", "echo hi"])
+        assert result.exit_code == 0
+        # Should create client without ci_identifier kwarg (uses default)
+        call_kwargs = mock_agentcore_cls.call_args
+        assert "ci_identifier" not in call_kwargs.kwargs
+
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_with_ci_id_calls_agentcore(self, mock_agentcore_cls, runner, tmp_path):
         """exec with ci-id creates AgentCoreClient and executes command."""
         config_file = tmp_path / "config.json"
 
         # Mock the command result
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(
             stdout="hello world",
@@ -93,7 +101,7 @@ class TestExecSubcommand:
         mock_agentcore_cls.assert_called_once()
         mock_client.execute_command.assert_called_once()
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_runtime_error_exits_2(self, mock_agentcore_cls, runner, tmp_path):
         """exec with RuntimeError from client exits with code 2."""
         config_file = tmp_path / "config.json"
@@ -106,12 +114,12 @@ class TestExecSubcommand:
         # Click CliRunner catches SystemExit, so check output
         assert "AWS credentials not found" in result.output
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_shows_stderr_output(self, mock_agentcore_cls, runner, tmp_path):
         """exec shows stderr from execution result."""
         config_file = tmp_path / "config.json"
 
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(
             stdout="",
@@ -130,12 +138,12 @@ class TestExecSubcommand:
         )
         assert "NameError" in result.output
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_shows_content_text_fallback(self, mock_agentcore_cls, runner, tmp_path):
         """exec shows content_text when stdout is empty."""
         config_file = tmp_path / "config.json"
 
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(
             stdout="",
@@ -155,12 +163,12 @@ class TestExecSubcommand:
         )
         assert "42" in result.output
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_exit_code_nonzero(self, mock_agentcore_cls, runner, tmp_path):
         """exec exits with 1 when is_error is True."""
         config_file = tmp_path / "config.json"
 
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(
             stdout="",
@@ -189,7 +197,7 @@ class TestInfoSubcommand:
         config_file = tmp_path / "config.json"
         result = runner.invoke(main, ["--config", str(config_file), "info"])
         assert result.exit_code == 0
-        assert "CI Shell v1.0.0" in result.output
+        assert "ACI v1.0.0" in result.output
         assert "Region:" in result.output
         assert "Profile:" in result.output
 
@@ -205,7 +213,7 @@ class TestInfoSubcommand:
         result = runner.invoke(main, ["--ci-id", "my-ci-id", "--config", str(config_file), "info"])
         assert "my-ci-id" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
+    @patch("aci.cli.AWSClient")
     def test_info_shows_aws_auth_ok(self, mock_client_cls, runner, tmp_path):
         """info shows AWS Auth: OK when credentials are valid."""
         config_file = tmp_path / "config.json"
@@ -219,7 +227,7 @@ class TestInfoSubcommand:
         assert "AWS Auth: OK" in result.output
         assert "123456789012" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
+    @patch("aci.cli.AWSClient")
     def test_info_shows_aws_auth_failed(self, mock_client_cls, runner, tmp_path):
         """info shows AWS Auth: FAILED when credentials are invalid."""
         config_file = tmp_path / "config.json"
@@ -231,7 +239,7 @@ class TestInfoSubcommand:
         result = runner.invoke(main, ["--config", str(config_file), "info"])
         assert "AWS Auth: FAILED" in result.output
 
-    @patch("ci_shell.cli.AWSClient")
+    @patch("aci.cli.AWSClient")
     def test_info_handles_client_exception(self, mock_client_cls, runner, tmp_path):
         """info handles AWSClient exceptions gracefully without crashing."""
         config_file = tmp_path / "config.json"
@@ -385,12 +393,12 @@ class TestKillSubcommand:
 class TestExecAutoResume:
     """Tests for exec session auto-resume behavior."""
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_auto_creates_session(
         self, mock_agentcore_cls, runner, isolated_config
     ):
         """exec creates a new session when none exist."""
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(stdout="hello", is_error=False)
         mock_client = MagicMock()
@@ -405,7 +413,7 @@ class TestExecAutoResume:
         assert result.exit_code == 0
         assert "Creating session" in result.output
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_auto_resumes_session(
         self, mock_agentcore_cls, runner, isolated_config
     ):
@@ -415,7 +423,7 @@ class TestExecAutoResume:
             main, ["--config", str(isolated_config), "start", "--name", "pre-existing"]
         )
 
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(stdout="world", is_error=False)
         mock_client = MagicMock()
@@ -429,7 +437,7 @@ class TestExecAutoResume:
         assert result.exit_code == 0
         assert "Resuming session pre-existing" in result.output
 
-    @patch("ci_shell.cli.AgentCoreClient")
+    @patch("aci.cli.AgentCoreClient")
     def test_exec_new_flag(
         self, mock_agentcore_cls, runner, isolated_config
     ):
@@ -439,7 +447,7 @@ class TestExecAutoResume:
             main, ["--config", str(isolated_config), "start", "--name", "old-session"]
         )
 
-        from ci_shell.agentcore import CommandResult
+        from aci.agentcore import CommandResult
 
         mock_result = CommandResult(stdout="new", is_error=False)
         mock_client = MagicMock()
@@ -463,21 +471,21 @@ class TestHelpShowsPhase2Commands:
     """Verify Phase 2 subcommands appear in help."""
 
     def test_help_shows_start(self, runner):
-        """ci-shell --help lists start subcommand."""
+        """aci --help lists start subcommand."""
         result = runner.invoke(main, ["--help"])
         assert "start" in result.output
 
     def test_help_shows_resume(self, runner):
-        """ci-shell --help lists resume subcommand."""
+        """aci --help lists resume subcommand."""
         result = runner.invoke(main, ["--help"])
         assert "resume" in result.output
 
     def test_help_shows_kill(self, runner):
-        """ci-shell --help lists kill subcommand."""
+        """aci --help lists kill subcommand."""
         result = runner.invoke(main, ["--help"])
         assert "kill" in result.output
 
     def test_help_shows_sessions(self, runner):
-        """ci-shell --help lists sessions subcommand."""
+        """aci --help lists sessions subcommand."""
         result = runner.invoke(main, ["--help"])
         assert "sessions" in result.output

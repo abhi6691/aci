@@ -3,12 +3,12 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ci-shell"
+name = "aci"
 version = "1.0.0"
 description = "Interactive shell for AWS Bedrock Code Interpreter"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-authors = [{name = "ci-shell contributors"}]
+authors = [{name = "aci contributors"}]
 readme = "README.md"
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -36,12 +36,12 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ci-shell/ci-shell"
-Repository = "https://github.com/ci-shell/ci-shell"
-Issues = "https://github.com/ci-shell/ci-shell/issues"
+Homepage = "https://github.com/aci/aci"
+Repository = "https://github.com/aci/aci"
+Issues = "https://github.com/aci/aci/issues"
 
 [project.scripts]
-ci-shell = "ci_shell.cli:main"
+aci = "aci.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

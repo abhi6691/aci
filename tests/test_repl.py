@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from ci_shell.agentcore import AgentCoreClient, CommandResult
-from ci_shell.repl import InteractiveShell
+from aci.agentcore import AgentCoreClient, CommandResult
+from aci.repl import InteractiveShell
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ class TestExitCommands:
 class TestExitCode:
     """Tests for $? exit code display."""
 
-    @patch("ci_shell.output.click")
+    @patch("aci.output.click")
     def test_dollar_question_shows_exit_code(self, mock_click, shell):
         """Input '$?' displays the last exit code."""
         shell._last_exit_code = 42
@@ -66,14 +66,14 @@ class TestExitCode:
 class TestPythonMode:
     """Tests for Python mode entry/exit."""
 
-    @patch("ci_shell.repl.click")
+    @patch("aci.repl.click")
     def test_python_enters_python_mode(self, mock_click, shell):
         """Input 'python' sets _python_mode=True."""
         assert shell._python_mode is False
         shell._handle_input("python")
         assert shell._python_mode is True
 
-    @patch("ci_shell.repl.click")
+    @patch("aci.repl.click")
     def test_exit_parens_leaves_python_mode(self, mock_click, shell):
         """In python mode, 'exit()' sets _python_mode=False."""
         shell._python_mode = True
@@ -139,7 +139,7 @@ class TestEmptyInput:
 class TestErrorHandling:
     """Tests for error handling in command execution."""
 
-    @patch("ci_shell.repl.click")
+    @patch("aci.repl.click")
     def test_runtime_error_displayed(self, mock_click, shell, mock_client):
         """RuntimeError from client is displayed as red error."""
         mock_client.execute_command.side_effect = RuntimeError("Session expired")
@@ -147,7 +147,7 @@ class TestErrorHandling:
         mock_click.echo.assert_called()
         assert shell._last_exit_code == 1
 
-    @patch("ci_shell.repl.click")
+    @patch("aci.repl.click")
     def test_code_error_displayed(self, mock_click, shell, mock_client):
         """RuntimeError from execute_code is displayed as red error."""
         mock_client.execute_code.side_effect = RuntimeError("Code execution failed")

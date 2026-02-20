@@ -7,24 +7,24 @@ from typing import Any, Optional
 
 
 def get_config_dir() -> Path:
-    """Get XDG-compliant config directory for ci-shell."""
+    """Get XDG-compliant config directory for aci."""
     xdg_config_home = os.getenv("XDG_CONFIG_HOME")
     if xdg_config_home:
-        config_dir = Path(xdg_config_home) / "ci-shell"
+        config_dir = Path(xdg_config_home) / "aci"
     else:
-        config_dir = Path.home() / ".config" / "ci-shell"
+        config_dir = Path.home() / ".config" / "aci"
 
     config_dir.mkdir(parents=True, exist_ok=True)
     return config_dir
 
 
 def get_data_dir() -> Path:
-    """Get XDG-compliant data directory for ci-shell."""
+    """Get XDG-compliant data directory for aci."""
     xdg_data_home = os.getenv("XDG_DATA_HOME")
     if xdg_data_home:
-        data_dir = Path(xdg_data_home) / "ci-shell"
+        data_dir = Path(xdg_data_home) / "aci"
     else:
-        data_dir = Path.home() / ".local" / "share" / "ci-shell"
+        data_dir = Path.home() / ".local" / "share" / "aci"
 
     data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir
@@ -35,8 +35,8 @@ class ConfigManager:
 
     Precedence order (highest to lowest):
         1. CLI arguments (passed to constructor)
-        2. Environment variables (CI_SHELL_CI_ID, AWS_REGION, AWS_PROFILE)
-        3. Config file (~/.config/ci-shell/config.json or custom path)
+        2. Environment variables (ACI_CI_ID, AWS_REGION, AWS_PROFILE)
+        3. Config file (~/.config/aci/config.json or custom path)
         4. Defaults (region=us-west-2, profile=default, ci_id=None)
     """
 
@@ -67,6 +67,9 @@ class ConfigManager:
         if profile is not None:
             self._config["profile"] = profile
 
+        # 4. If ci_id looks like an ARN, extract region from it
+        self._apply_arn_region()
+
     def _load_config_file(self) -> dict:
         """Load configuration from JSON file.
 
@@ -91,12 +94,26 @@ class ConfigManager:
 
     def _apply_env_overrides(self) -> None:
         """Apply environment variable overrides to configuration."""
-        if env_ci_id := os.getenv("CI_SHELL_CI_ID"):
+        if env_ci_id := os.getenv("ACI_CI_ID"):
             self._config["ci_id"] = env_ci_id
         if env_region := os.getenv("AWS_REGION"):
             self._config["region"] = env_region
         if env_profile := os.getenv("AWS_PROFILE"):
             self._config["profile"] = env_profile
+        if env_endpoint := os.getenv("ACI_ENDPOINT_URL"):
+            self._config["endpoint_url"] = env_endpoint
+
+    def _apply_arn_region(self) -> None:
+        """If ci_id is an ARN, extract and use its region (unless region was explicitly set)."""
+        ci_id = self._config.get("ci_id")
+        if not ci_id or not ci_id.startswith("arn:"):
+            return
+        # ARN format: arn:partition:service:region:account:resource
+        parts = ci_id.split(":")
+        if len(parts) >= 4 and parts[3]:
+            # Only override if region is still the default
+            if self._config.get("region") == self.DEFAULT_REGION:
+                self._config["region"] = parts[3]
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get a configuration value by key."""
@@ -122,3 +139,8 @@ class ConfigManager:
     def profile(self) -> str:
         """Get the AWS profile name."""
         return self._config.get("profile", self.DEFAULT_PROFILE)
+
+    @property
+    def endpoint_url(self) -> Optional[str]:
+        """Get custom endpoint URL (for beta/gamma stages)."""
+        return self._config.get("endpoint_url")
