@@ -2,19 +2,19 @@
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-02-19)
+See: .planning/PROJECT.md (updated 2026-02-20)
 
 **Core value:** Typing a command into ci-shell and seeing the output should feel identical to typing it into a local terminal. Zero ceremony between "I want to run something" and running it.
-**Current focus:** Phase 4 - File Operations (complete)
+**Current focus:** Milestone v1.0 complete -- all 5 phases finished
 
 ## Current Position
 
-Phase: 4 of 5 (File Operations)
-Plan: 3 of 3 in current phase
-Status: Phase 4 complete, verified (10/10), ready to transition to Phase 5
-Last activity: 2026-02-20 -- Phase 4 execution complete
+Phase: 5 of 5 (all complete)
+Plan: N/A -- milestone complete
+Status: All v1.0 phases complete, ready for milestone archival
+Last activity: 2026-02-20 -- Phase 4 transition complete, milestone v1.0 done
 
-Progress: [████████████████░░░░] 80%
+Progress: [████████████████████] 100%
 
 ## Performance Metrics
 
@@ -43,28 +43,27 @@ Progress: [████████████████░░░░] 80%
 ### Decisions
 
 Decisions are logged in PROJECT.md Key Decisions table.
-Recent decisions affecting current work (from Phase 4):
+All v1.0 decisions finalized across 4 phases (13 plans).
 
-- 75MB upload limit (not 100MB) to account for 33% base64 overhead on binary files
-- MD5 hash-based temp file names for binary decode pipeline to avoid collisions
-- FileTransferManager is pure logic with no UI dependencies (click, prompt_toolkit)
-- check_overwrite returns bool; confirmation UX handled by caller (CLI/REPL)
-- shlex.split for REPL argument parsing handles quoted paths with spaces
-- Overwrite confirmation defaults to No (safe default)
+Key decisions by phase:
+- Phase 1: Python 3.10+, Click CLI, 3-layer config, invoke_inline_agent API
+- Phase 2: Docker-style session names, atomic file writes, exec auto-resume
+- Phase 3: AgentCoreClient direct tool invocation, prompt_toolkit REPL, FileHistory
+- Phase 4: FileTransferManager pure logic, base64 binary pipeline, 75MB limit, shlex parsing
 
 ### Pending Todos
 
-None.
+None -- all v1.0 work complete.
 
 ### Blockers/Concerns
 
-**Phase 5 Considerations:**
+**v2.0 Considerations (deferred):**
 - Session expiry detection mid-command, mid-file-transfer edge cases
 - PyPI name availability for ci-shell
 - Retry with exponential backoff for throttling (429)
 
 ## Session Continuity
 
-Last session: 2026-02-20 (Phase 4 complete)
-Stopped at: Phase 4 execution and verification complete, ready for Phase 5
-Resume file: .planning/phases/04-file-operations/04-VERIFICATION.md
+Last session: 2026-02-20 (Milestone v1.0 complete)
+Stopped at: All phases complete, ready for milestone archival via /gsd:complete-milestone v1.0
+Resume file: None
