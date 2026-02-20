@@ -2,9 +2,22 @@
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError, NoCredentialsError, ProfileNotFound
+from botocore.exceptions import (
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    NoCredentialsError,
+    ProfileNotFound,
+)
 from dataclasses import dataclass
 from typing import Optional
+
+from .errors import (
+    CredentialError,
+    NetworkError,
+    classify_aws_error,
+)
+from .retry import retry_on_transient
 
 
 @dataclass
@@ -69,23 +82,17 @@ class AgentCoreClient:
                     config=config,
                     endpoint_url=f"https://bedrock-agentcore.{self.region}.amazonaws.com",
                 )
-            except ProfileNotFound:
-                raise RuntimeError(
-                    f"AWS profile '{self.profile}' not found. "
-                    f"Check ~/.aws/credentials or run "
-                    f"'aws configure --profile {self.profile}'."
-                )
-            except NoCredentialsError:
-                raise RuntimeError(
-                    "AWS credentials not found. Configure using one of:\n"
-                    "  1. Run 'aws configure'\n"
-                    "  2. Set AWS_PROFILE environment variable\n"
-                    "  3. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY\n"
-                    "  4. Use IAM role (if running on EC2/ECS/Lambda)\n"
-                    "  5. Use 'aws sso login --profile PROFILE'"
-                )
+            except ProfileNotFound as e:
+                raise CredentialError(
+                    f"AWS profile '{self.profile}' not found"
+                ) from e
+            except NoCredentialsError as e:
+                raise CredentialError() from e
+            except (EndpointConnectionError, ConnectTimeoutError) as e:
+                raise NetworkError(str(e)) from e
         return self._client
 
+    @retry_on_transient()
     def start_session(self, name: str, timeout_seconds: int = 3600) -> str:
         """Create a new Code Interpreter session.
 
@@ -104,8 +111,11 @@ class AgentCoreClient:
             )
             return response["sessionId"]
         except ClientError as e:
+            if self._is_retryable(e):
+                raise
             self._handle_client_error(e)
 
+    @retry_on_transient()
     def stop_session(self, session_id: str) -> None:
         """Terminate a Code Interpreter session.
 
@@ -118,6 +128,8 @@ class AgentCoreClient:
                 sessionId=session_id,
             )
         except ClientError as e:
+            if self._is_retryable(e):
+                raise
             self._handle_client_error(e)
 
     def execute_command(self, session_id: str, command: str) -> CommandResult:
@@ -221,10 +233,15 @@ class AgentCoreClient:
         """
         self._invoke(session_id, "stopTask", {"taskId": task_id})
 
+    @retry_on_transient()
     def _invoke(
         self, session_id: str, name: str, arguments: dict
     ) -> CommandResult:
         """Invoke a Code Interpreter tool and parse the stream response.
+
+        Retries automatically on transient errors (429, 5xx) with exponential
+        backoff. Non-retryable errors are translated to typed CIShellError
+        subclasses via classify_aws_error.
 
         Args:
             session_id: Active session ID.
@@ -235,7 +252,7 @@ class AgentCoreClient:
             Parsed CommandResult.
 
         Raises:
-            RuntimeError: On AWS API errors with actionable messages.
+            CIShellError: On AWS API errors with actionable messages.
         """
         try:
             response = self.client.invoke_code_interpreter(
@@ -246,6 +263,10 @@ class AgentCoreClient:
             )
             return self._parse_stream(response)
         except ClientError as e:
+            # Let retryable errors (throttling, 5xx) propagate to the
+            # @retry_on_transient decorator for automatic retry.
+            if self._is_retryable(e):
+                raise
             self._handle_client_error(e)
 
     def _parse_stream(self, response) -> CommandResult:
@@ -300,38 +321,19 @@ class AgentCoreClient:
             content_text=content_text,
         )
 
-    def _handle_client_error(self, error: ClientError) -> None:
-        """Convert AWS ClientError to RuntimeError with actionable message."""
+    @staticmethod
+    def _is_retryable(error: ClientError) -> bool:
+        """Check if a ClientError is retryable (throttling or server error)."""
         error_code = error.response["Error"]["Code"]
-        error_message = error.response["Error"]["Message"]
+        status_code = error.response.get(
+            "ResponseMetadata", {}
+        ).get("HTTPStatusCode", 0)
+        is_throttle = (
+            error_code == "ThrottlingException" or status_code == 429
+        )
+        is_server_error = 500 <= status_code < 600
+        return is_throttle or is_server_error
 
-        if error_code == "AccessDeniedException":
-            raise RuntimeError(
-                "Access denied. Ensure your IAM policy allows "
-                "bedrock-agentcore actions (invoke_code_interpreter, "
-                "start/stop_code_interpreter_session)."
-            ) from error
-        elif error_code == "ValidationException":
-            raise RuntimeError(
-                f"Validation error: {error_message}. "
-                "Check session ID format and Code Interpreter identifier."
-            ) from error
-        elif error_code == "ThrottlingException":
-            raise RuntimeError(
-                "Request throttled. The adaptive retry policy has been "
-                "exhausted. Try again shortly."
-            ) from error
-        elif error_code == "ResourceNotFoundException":
-            raise RuntimeError(
-                f"Resource not found: {error_message}. "
-                "The session may have expired. Try creating a new session."
-            ) from error
-        elif error_code == "ConflictException":
-            raise RuntimeError(
-                f"Conflict: {error_message}. "
-                "The resource may be in a conflicting state."
-            ) from error
-        else:
-            raise RuntimeError(
-                f"AWS API error ({error_code}): {error_message}"
-            ) from error
+    def _handle_client_error(self, error: ClientError) -> None:
+        """Convert AWS ClientError to a typed CIShellError via classify_aws_error."""
+        raise classify_aws_error(error) from error

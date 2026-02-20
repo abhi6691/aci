@@ -6,6 +6,13 @@ import pytest
 from botocore.exceptions import ClientError
 
 from ci_shell.agentcore import AgentCoreClient, CommandResult
+from ci_shell.errors import (
+    AccessDeniedError,
+    CIShellError,
+    CredentialError,
+    NetworkError,
+    SessionExpiredError,
+)
 
 
 def _mock_stream(*events):
@@ -165,52 +172,89 @@ class TestStreamParsing:
 
 
 class TestErrorHandling:
-    """Tests for AgentCoreClient._handle_client_error."""
+    """Tests for AgentCoreClient._handle_client_error using classify_aws_error."""
 
     def _make_client(self):
         """Create an AgentCoreClient for error handling tests."""
         return AgentCoreClient(region="us-west-2", profile="test")
 
-    def test_access_denied_error(self):
-        """AccessDeniedException produces actionable RuntimeError."""
+    def test_access_denied_raises_typed_error(self):
+        """AccessDeniedException raises AccessDeniedError with actionable message."""
+        client = self._make_client()
+        error = _make_client_error("AccessDeniedException", "User is not authorized")
+        with pytest.raises(AccessDeniedError, match="Access denied"):
+            client._handle_client_error(error)
+
+    def test_access_denied_is_runtime_error(self):
+        """AccessDeniedError is also a RuntimeError for backward compat."""
         client = self._make_client()
         error = _make_client_error("AccessDeniedException", "User is not authorized")
         with pytest.raises(RuntimeError, match="Access denied"):
             client._handle_client_error(error)
 
     def test_validation_error(self):
-        """ValidationException produces RuntimeError with details."""
+        """ValidationException raises CIShellError with details."""
         client = self._make_client()
         error = _make_client_error("ValidationException", "Invalid session ID")
-        with pytest.raises(RuntimeError, match="Validation error"):
+        with pytest.raises(CIShellError, match="Validation error"):
             client._handle_client_error(error)
+
+    def test_validation_error_exit_code(self):
+        """ValidationException has exit code 1 (user error)."""
+        client = self._make_client()
+        error = _make_client_error("ValidationException", "Invalid session ID")
+        with pytest.raises(CIShellError) as exc_info:
+            client._handle_client_error(error)
+        assert exc_info.value.exit_code == 1
 
     def test_throttling_error(self):
-        """ThrottlingException produces RuntimeError about retry."""
+        """ThrottlingException produces CIShellError (retry decorator handles retries)."""
         client = self._make_client()
         error = _make_client_error("ThrottlingException", "Rate exceeded")
-        with pytest.raises(RuntimeError, match="Request throttled"):
+        with pytest.raises(CIShellError, match="AWS API error.*ThrottlingException"):
             client._handle_client_error(error)
 
-    def test_resource_not_found_error(self):
-        """ResourceNotFoundException produces RuntimeError about expired session."""
+    def test_resource_not_found_session_raises_session_expired(self):
+        """ResourceNotFoundException with session context raises SessionExpiredError."""
         client = self._make_client()
         error = _make_client_error("ResourceNotFoundException", "Session not found")
-        with pytest.raises(RuntimeError, match="Resource not found"):
+        with pytest.raises(SessionExpiredError, match="Session expired"):
+            client._handle_client_error(error)
+
+    def test_session_expired_exit_code_zero(self):
+        """SessionExpiredError has exit code 0 (auto-recoverable)."""
+        client = self._make_client()
+        error = _make_client_error("ResourceNotFoundException", "Session not found")
+        with pytest.raises(SessionExpiredError) as exc_info:
+            client._handle_client_error(error)
+        assert exc_info.value.exit_code == 0
+
+    def test_resource_not_found_non_session(self):
+        """ResourceNotFoundException without session context raises CIShellError."""
+        client = self._make_client()
+        error = _make_client_error("ResourceNotFoundException", "Identifier not found")
+        with pytest.raises(CIShellError, match="Resource not found"):
             client._handle_client_error(error)
 
     def test_conflict_error(self):
-        """ConflictException produces RuntimeError."""
+        """ConflictException raises CIShellError."""
         client = self._make_client()
         error = _make_client_error("ConflictException", "Session already exists")
-        with pytest.raises(RuntimeError, match="Conflict"):
+        with pytest.raises(CIShellError, match="Conflict"):
             client._handle_client_error(error)
 
     def test_generic_error(self):
-        """Unknown error code produces generic RuntimeError."""
+        """Unknown error code produces generic CIShellError."""
         client = self._make_client()
         error = _make_client_error("InternalServerError", "Something broke")
-        with pytest.raises(RuntimeError, match="AWS API error.*InternalServerError"):
+        with pytest.raises(CIShellError, match="AWS API error.*InternalServerError"):
+            client._handle_client_error(error)
+
+    def test_all_errors_are_runtime_errors(self):
+        """All CIShellError subclasses are also RuntimeError for backward compat."""
+        client = self._make_client()
+        error = _make_client_error("ConflictException", "test")
+        with pytest.raises(RuntimeError):
             client._handle_client_error(error)
 
 
