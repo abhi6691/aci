@@ -39,9 +39,9 @@
 **Plans:** 3 plans
 
 Plans:
-- [x] 01-01-PLAN.md — Package structure + ConfigManager with 3-layer precedence
-- [x] 01-02-PLAN.md — AWS client, credential validation, and executor
-- [x] 01-03-PLAN.md — Wire exec subcommand, end-to-end validation
+- [ ] 01-01-PLAN.md — Package scaffolding + ConfigManager with 3-layer precedence
+- [ ] 01-02-PLAN.md — AWSClient + Executor with invoke_inline_agent and EventStream parsing
+- [ ] 01-03-PLAN.md — Wire exec subcommand and end-to-end API validation
 
 ---
 
@@ -201,4 +201,4 @@ Plans:
 
 ---
 *Roadmap created: 2026-02-19*
-*Last updated: 2026-02-19 after initial creation*
+*Last updated: 2026-02-19 after Phase 1 planning*
