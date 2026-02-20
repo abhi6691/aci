@@ -1,4 +1,4 @@
-"""Integration tests for ci-shell CLI commands (exec, info, --help)."""
+"""Integration tests for ci-shell CLI commands."""
 
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +12,20 @@ from ci_shell.cli import main
 def runner():
     """Create a Click test runner."""
     return CliRunner()
+
+
+@pytest.fixture
+def isolated_config(tmp_path, monkeypatch):
+    """Set XDG_CONFIG_HOME to tmp_path for session isolation.
+
+    Returns the config dir path and a pre-built config file path.
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    config_file = tmp_path / "ci-shell" / "config.json"
+    return config_file
+
+
+# ── Phase 1 Tests ────────────────────────────────────────────────
 
 
 class TestCLIHelp:
@@ -248,3 +262,260 @@ class TestInfoSubcommand:
         result = runner.invoke(main, ["--config", str(config_file), "info"])
         assert result.exit_code == 0  # info should never crash
         assert "AWS Auth: FAILED" in result.output
+
+
+# ── Phase 2 Tests: Session Subcommands ───────────────────────────
+
+
+class TestStartSubcommand:
+    """Tests for the start subcommand."""
+
+    def test_start_creates_session(self, runner, isolated_config):
+        """start creates a session and prints its name."""
+        result = runner.invoke(main, ["--config", str(isolated_config), "start"])
+        assert result.exit_code == 0
+        assert "started" in result.output
+
+    def test_start_with_name(self, runner, isolated_config):
+        """start --name creates a session with the specified name."""
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "my-project"]
+        )
+        assert result.exit_code == 0
+        assert "my-project" in result.output
+
+    def test_start_duplicate_name(self, runner, isolated_config):
+        """Starting two sessions with the same name fails."""
+        runner.invoke(main, ["--config", str(isolated_config), "start", "--name", "dupe"])
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "dupe"]
+        )
+        assert result.exit_code != 0
+        assert "already exists" in result.output
+
+
+class TestSessionsSubcommand:
+    """Tests for the sessions subcommand."""
+
+    def test_sessions_empty(self, runner, isolated_config):
+        """sessions shows 'No active sessions' when none exist."""
+        result = runner.invoke(main, ["--config", str(isolated_config), "sessions"])
+        assert result.exit_code == 0
+        assert "No active sessions" in result.output
+
+    def test_sessions_shows_table(self, runner, isolated_config):
+        """sessions shows a table with the session name after start."""
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "test-sess"]
+        )
+        result = runner.invoke(main, ["--config", str(isolated_config), "sessions"])
+        assert result.exit_code == 0
+        assert "Name" in result.output
+        assert "test-sess" in result.output
+        assert "active" in result.output
+
+
+class TestResumeSubcommand:
+    """Tests for the resume subcommand."""
+
+    def test_resume_no_sessions(self, runner, isolated_config):
+        """resume with no sessions shows error."""
+        result = runner.invoke(main, ["--config", str(isolated_config), "resume"])
+        assert result.exit_code != 0
+        assert "No active sessions" in result.output
+
+    def test_resume_most_recent(self, runner, isolated_config):
+        """resume reconnects to the most recent session."""
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "recent-sess"]
+        )
+        result = runner.invoke(main, ["--config", str(isolated_config), "resume"])
+        assert result.exit_code == 0
+        assert "Resuming" in result.output
+        assert "recent-sess" in result.output
+
+    def test_resume_by_name(self, runner, isolated_config):
+        """resume with specific name finds that session."""
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "named-sess"]
+        )
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "resume", "named-sess"]
+        )
+        assert result.exit_code == 0
+        assert "named-sess" in result.output
+
+    def test_resume_nonexistent(self, runner, isolated_config):
+        """resume with nonexistent name shows error."""
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "resume", "nope"]
+        )
+        assert result.exit_code != 0
+        assert "not found" in result.output
+
+
+class TestKillSubcommand:
+    """Tests for the kill subcommand."""
+
+    def test_kill_no_sessions(self, runner, isolated_config):
+        """kill with no sessions shows error."""
+        result = runner.invoke(main, ["--config", str(isolated_config), "kill"])
+        assert result.exit_code != 0
+        assert "No active sessions" in result.output
+
+    def test_kill_most_recent(self, runner, isolated_config):
+        """kill without name kills the most recent session."""
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "kill-me"]
+        )
+        result = runner.invoke(main, ["--config", str(isolated_config), "kill"])
+        assert result.exit_code == 0
+        assert "Killed" in result.output
+        assert "kill-me" in result.output
+
+    def test_kill_by_name(self, runner, isolated_config):
+        """kill with specific name kills that session."""
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "target"]
+        )
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "kill", "target"]
+        )
+        assert result.exit_code == 0
+        assert "Killed" in result.output
+        assert "target" in result.output
+
+    def test_kill_all_with_confirm(self, runner, isolated_config):
+        """kill --all with confirmation kills all sessions."""
+        runner.invoke(main, ["--config", str(isolated_config), "start"])
+        runner.invoke(main, ["--config", str(isolated_config), "start"])
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "kill", "--all"], input="y\n"
+        )
+        assert result.exit_code == 0
+        assert "Killed 2 session(s)" in result.output
+
+    def test_kill_all_abort(self, runner, isolated_config):
+        """kill --all aborted by user does not kill."""
+        runner.invoke(main, ["--config", str(isolated_config), "start"])
+        result = runner.invoke(
+            main, ["--config", str(isolated_config), "kill", "--all"], input="n\n"
+        )
+        assert result.exit_code != 0  # click.confirm abort raises SystemExit
+
+
+class TestExecAutoResume:
+    """Tests for exec session auto-resume behavior."""
+
+    @patch("ci_shell.cli.AWSClient")
+    @patch("ci_shell.cli.Executor")
+    def test_exec_auto_creates_session(
+        self, mock_executor_cls, mock_client_cls, runner, isolated_config
+    ):
+        """exec creates a new session when none exist."""
+        mock_result = MagicMock()
+        mock_result.output = "hello"
+        mock_result.error = None
+        mock_result.timed_out = False
+        mock_result.agent_text = ""
+        mock_result.files = []
+        mock_result.is_error = False
+
+        mock_executor = MagicMock()
+        mock_executor.invoke.return_value = mock_result
+        mock_executor_cls.return_value = mock_executor
+
+        result = runner.invoke(
+            main,
+            ["--ci-id", "test-ci", "--config", str(isolated_config), "exec", "print('hello')"],
+        )
+        assert result.exit_code == 0
+        assert "Creating session" in result.output
+
+    @patch("ci_shell.cli.AWSClient")
+    @patch("ci_shell.cli.Executor")
+    def test_exec_auto_resumes_session(
+        self, mock_executor_cls, mock_client_cls, runner, isolated_config
+    ):
+        """exec resumes existing session instead of creating new."""
+        # First, create a session via start
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "pre-existing"]
+        )
+
+        mock_result = MagicMock()
+        mock_result.output = "world"
+        mock_result.error = None
+        mock_result.timed_out = False
+        mock_result.agent_text = ""
+        mock_result.files = []
+        mock_result.is_error = False
+
+        mock_executor = MagicMock()
+        mock_executor.invoke.return_value = mock_result
+        mock_executor_cls.return_value = mock_executor
+
+        result = runner.invoke(
+            main,
+            ["--ci-id", "test-ci", "--config", str(isolated_config), "exec", "print('world')"],
+        )
+        assert result.exit_code == 0
+        assert "Resuming session pre-existing" in result.output
+
+    @patch("ci_shell.cli.AWSClient")
+    @patch("ci_shell.cli.Executor")
+    def test_exec_new_flag(
+        self, mock_executor_cls, mock_client_cls, runner, isolated_config
+    ):
+        """exec --new forces creation of a new session."""
+        # First, create a session via start
+        runner.invoke(
+            main, ["--config", str(isolated_config), "start", "--name", "old-session"]
+        )
+
+        mock_result = MagicMock()
+        mock_result.output = "new"
+        mock_result.error = None
+        mock_result.timed_out = False
+        mock_result.agent_text = ""
+        mock_result.files = []
+        mock_result.is_error = False
+
+        mock_executor = MagicMock()
+        mock_executor.invoke.return_value = mock_result
+        mock_executor_cls.return_value = mock_executor
+
+        result = runner.invoke(
+            main,
+            [
+                "--ci-id", "test-ci",
+                "--config", str(isolated_config),
+                "exec", "--new", "print('new')",
+            ],
+        )
+        assert result.exit_code == 0
+        assert "Creating session" in result.output
+
+
+class TestHelpShowsPhase2Commands:
+    """Verify Phase 2 subcommands appear in help."""
+
+    def test_help_shows_start(self, runner):
+        """ci-shell --help lists start subcommand."""
+        result = runner.invoke(main, ["--help"])
+        assert "start" in result.output
+
+    def test_help_shows_resume(self, runner):
+        """ci-shell --help lists resume subcommand."""
+        result = runner.invoke(main, ["--help"])
+        assert "resume" in result.output
+
+    def test_help_shows_kill(self, runner):
+        """ci-shell --help lists kill subcommand."""
+        result = runner.invoke(main, ["--help"])
+        assert "kill" in result.output
+
+    def test_help_shows_sessions(self, runner):
+        """ci-shell --help lists sessions subcommand."""
+        result = runner.invoke(main, ["--help"])
+        assert "sessions" in result.output
