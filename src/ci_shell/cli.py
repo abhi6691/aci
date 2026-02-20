@@ -11,6 +11,7 @@ from . import __version__
 from .agentcore import AgentCoreClient
 from .client import AWSClient
 from .config import ConfigManager, get_config_dir
+from .errors import CIShellError, SessionExpiredError, CredentialError, NetworkError
 from .executor import Executor
 from .file_transfer import FileTransferManager, TransferResult
 from .repl import InteractiveShell
@@ -75,6 +76,32 @@ def _format_relative_time(iso_str: str) -> str:
         return f"{hours}h ago"
     days = hours // 24
     return f"{days}d ago"
+
+
+def _recover_session(ctx, agentcore):
+    """Auto-create a new session when the current one has expired.
+
+    Creates a new session via the session manager and returns the
+    new session record. Prints status to stderr so the user knows
+    recovery happened.
+
+    Args:
+        ctx: Click context with config in obj["config"].
+        agentcore: AgentCoreClient instance for remote session management.
+
+    Returns:
+        Tuple of (new_session, new_transfer) where new_transfer is a
+        FileTransferManager bound to the new session.
+
+    Raises:
+        CIShellError: If session creation itself fails.
+    """
+    click.echo("Session expired. Creating new session...", err=True)
+    mgr = _get_session_manager(ctx, agentcore_client=agentcore)
+    session = mgr.create()
+    click.echo(f"New session created: {session.name}", err=True)
+    transfer = FileTransferManager(agentcore, session.session_id)
+    return session, transfer
 
 
 @click.group(invoke_without_command=True)
@@ -153,6 +180,9 @@ def shell_command(ctx: click.Context, force_new: bool = False) -> None:
             expires_at=session.expires_at,
         )
         shell.run()
+    except CIShellError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(e.exit_code)
     except RuntimeError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(2)
@@ -189,9 +219,19 @@ def exec_command(ctx: click.Context, command: str, force_new: bool) -> None:
         else:
             click.echo(f"Resuming session {session.name}...", err=True)
 
-        result = agentcore.execute_command(
-            session_id=session.session_id, command=command
-        )
+        try:
+            result = agentcore.execute_command(
+                session_id=session.session_id, command=command
+            )
+        except SessionExpiredError:
+            session, _ = _recover_session(ctx, agentcore)
+            result = agentcore.execute_command(
+                session_id=session.session_id, command=command
+            )
+
+    except CIShellError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(e.exit_code)
     except RuntimeError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(2)
@@ -214,12 +254,18 @@ def exec_command(ctx: click.Context, command: str, force_new: bool) -> None:
 @click.pass_context
 def start(ctx: click.Context, name: Optional[str]) -> None:
     """Start a new Code Interpreter session."""
-    mgr = _get_session_manager(ctx)
     try:
+        mgr = _get_session_manager(ctx)
         session = mgr.create(name=name)
     except ValueError as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
+    except CIShellError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(e.exit_code)
+    except RuntimeError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(2)
     click.echo(f"Session '{session.name}' started (ID: {session.session_id[:8]})")
 
 
@@ -410,7 +456,11 @@ def upload(
 
         if is_glob:
             click.echo(f"Uploading files matching '{local_path}'...", err=True)
-            results = transfer.upload_glob(local_path, remote_path)
+            try:
+                results = transfer.upload_glob(local_path, remote_path)
+            except SessionExpiredError:
+                session, transfer = _recover_session(ctx, agentcore)
+                results = transfer.upload_glob(local_path, remote_path)
             if not results:
                 click.echo(f"No files match pattern: {local_path}", err=True)
                 sys.exit(1)
@@ -435,13 +485,20 @@ def upload(
                 f"Uploading {local.name} ({_format_size(local.stat().st_size)})...",
                 err=True,
             )
-            result = transfer.upload(local, remote_path)
+            try:
+                result = transfer.upload(local, remote_path)
+            except SessionExpiredError:
+                session, transfer = _recover_session(ctx, agentcore)
+                result = transfer.upload(local, remote_path)
             _display_transfer_result(result)
             sys.exit(0 if result.success else 1)
 
     except (ValueError, FileNotFoundError) as e:
         click.echo(click.style(f"Error: {e}", fg="red"), err=True)
         sys.exit(1)
+    except CIShellError as e:
+        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+        sys.exit(e.exit_code)
     except RuntimeError as e:
         click.echo(click.style(f"Error: {e}", fg="red"), err=True)
         sys.exit(2)
@@ -501,13 +558,20 @@ def download(
             )
 
         click.echo(f"Downloading {remote_path}...", err=True)
-        result = transfer.download(remote_path, local_path_obj)
+        try:
+            result = transfer.download(remote_path, local_path_obj)
+        except SessionExpiredError:
+            session, transfer = _recover_session(ctx, agentcore)
+            result = transfer.download(remote_path, local_path_obj)
         _display_transfer_result(result)
         sys.exit(0 if result.success else 1)
 
     except click.exceptions.Abort:
         click.echo("Cancelled.", err=True)
         sys.exit(1)
+    except CIShellError as e:
+        click.echo(click.style(f"Error: {e}", fg="red"), err=True)
+        sys.exit(e.exit_code)
     except RuntimeError as e:
         click.echo(click.style(f"Error: {e}", fg="red"), err=True)
         sys.exit(2)
