@@ -144,32 +144,32 @@ Plans:
 **Delivers:**
 - `upload <local-path> [remote-path]` shell command (in REPL)
 - `download <remote-path> [local-path]` shell command (in REPL)
-- `ci-shell push <local> <remote>` CLI command (non-interactive)
-- `ci-shell pull <remote> <local>` CLI command (non-interactive)
-- Progress bars for transfers (via Rich)
-- File size validation before upload (with clear error: "File is X MB, limit is 10 MB")
-- Base64 encoding/decoding handled transparently
+- `ci-shell upload <local> [remote-path]` CLI command (non-interactive)
+- `ci-shell download <remote-path> [local-path]` CLI command (non-interactive)
+- Progress bars for transfers (via click.progressbar)
+- File size validation before upload (75MB limit accounting for base64 overhead)
+- Base64 encoding/decoding handled transparently for binary files
+- Glob/wildcard pattern support for batch uploads
 
 **Success Criteria:**
-1. `ci-shell push ./data.csv /tmp/data.csv` uploads file to CI
+1. `ci-shell upload ./data.csv` uploads file to CI
 2. Inside REPL: `upload ./script.py` sends file to CI workspace
-3. `ci-shell pull /tmp/results.csv ./results.csv` downloads to local
+3. `ci-shell download results.csv ./results.csv` downloads to local
 4. Progress bar shows during transfer
-5. Attempting to upload a file >10MB fails with clear size limit message
+5. Attempting to upload a file exceeding limit fails with clear size message
 6. Downloaded files match original content (no corruption)
 
 **Key Risks:**
-- File path resolution in CI sandbox unclear (where do uploaded files land?)
-- readFile tool may not support arbitrary paths
-- Base64 encoding for binary files needs testing
-- 1MB per output file limit constrains downloads
+- readFiles response format for binary files needs runtime validation
+- File path resolution in CI sandbox (relative paths resolve to CI CWD)
+- Base64 overhead constrains binary file limit to ~75MB
 
-**Research Flag:** MEDIUM — file access patterns in CI sandbox need experimentation
+**Research Flag:** MEDIUM — completed, see 04-RESEARCH.md
 
 **Plans:** 3 plans
 
 Plans:
-- [ ] 04-01-PLAN.md — FileTransferManager + AgentCoreClient file methods (core logic)
+- [x] 04-01-PLAN.md — FileTransferManager + AgentCoreClient file methods (core logic)
 - [ ] 04-02-PLAN.md — CLI upload/download subcommands + REPL command routing
 - [ ] 04-03-PLAN.md — Unit tests for FileTransferManager + CLI integration tests
 
