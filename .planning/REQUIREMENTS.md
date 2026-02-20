@@ -15,13 +15,13 @@
 
 ### Session Lifecycle
 
-- [ ] **SESS-01**: User can start a new Code Interpreter session with a single command
-- [ ] **SESS-02**: Session is automatically created on first command if none exists
-- [ ] **SESS-03**: User can suspend a session (detach) and resume it later within the session lifespan
-- [ ] **SESS-04**: User can explicitly kill a session (no reuse)
-- [ ] **SESS-05**: Session state (ID, CI ID, created time, expiry) is persisted locally for resume
-- [ ] **SESS-06**: User can list active sessions
-- [ ] **SESS-07**: Expired sessions are detected and cleaned up automatically
+- [x] **SESS-01**: User can start a new Code Interpreter session with a single command
+- [x] **SESS-02**: Session is automatically created on first command if none exists
+- [x] **SESS-03**: User can suspend a session (detach) and resume it later within the session lifespan
+- [x] **SESS-04**: User can explicitly kill a session (no reuse)
+- [x] **SESS-05**: Session state (ID, CI ID, created time, expiry) is persisted locally for resume
+- [x] **SESS-06**: User can list active sessions
+- [x] **SESS-07**: Expired sessions are detected and cleaned up automatically
 
 ### Command Execution
 
@@ -98,13 +98,13 @@
 | SETUP-03 | Phase 1 | Pending |
 | SETUP-04 | Phase 1 | Pending |
 | SETUP-05 | Phase 1 | Pending |
-| SESS-01 | Phase 2 | Pending |
-| SESS-02 | Phase 2 | Pending |
-| SESS-03 | Phase 2 | Pending |
-| SESS-04 | Phase 2 | Pending |
-| SESS-05 | Phase 2 | Pending |
-| SESS-06 | Phase 2 | Pending |
-| SESS-07 | Phase 2 | Pending |
+| SESS-01 | Phase 2 | Complete |
+| SESS-02 | Phase 2 | Complete |
+| SESS-03 | Phase 2 | Complete |
+| SESS-04 | Phase 2 | Complete |
+| SESS-05 | Phase 2 | Complete |
+| SESS-06 | Phase 2 | Complete |
+| SESS-07 | Phase 2 | Complete |
 | EXEC-01 | Phase 3 | Pending |
 | EXEC-02 | Phase 3 | Pending |
 | EXEC-03 | Phase 3 | Pending |
